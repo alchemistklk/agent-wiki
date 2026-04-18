@@ -42,39 +42,36 @@ fn duplicate_source_rows_and_duplicate_jobs_are_rejected() {
     let temp = tempdir().unwrap();
     let db_path = temp.path().join("agent-wiki.db");
     let db = Database::open(&db_path).unwrap();
-    drop(db);
 
-    let conn = Connection::open(&db_path).unwrap();
-
-    conn.execute(
+    db.execute(
         "INSERT INTO sources (id, path, fingerprint, status) VALUES (?1, ?2, ?3, ?4)",
         params!["source-1", "/tmp/wiki/a.md", "sha256:1", "new"],
     )
     .unwrap();
-    let duplicate_source = conn.execute(
+    let duplicate_source = db.execute(
         "INSERT INTO sources (id, path, fingerprint, status) VALUES (?1, ?2, ?3, ?4)",
         params!["source-2", "/tmp/wiki/a.md", "sha256:2", "new"],
     );
     assert!(duplicate_source.is_err());
 
-    conn.execute(
+    db.execute(
         "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
             "job-1",
             "ingest-source",
             "pending",
-            "{\"path\":\"/tmp/wiki/a.md\"}",
+            "{\"path\":\"/tmp/wiki/a.md\",\"priority\":1}",
             "2026-04-18T00:00:00Z"
         ],
     )
     .unwrap();
-    let duplicate_job = conn.execute(
+    let duplicate_job = db.execute(
         "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
             "job-2",
             "ingest-source",
             "pending",
-            "{\"path\":\"/tmp/wiki/a.md\"}",
+            "{\n  \"priority\": 1,\n  \"path\": \"/tmp/wiki/a.md\"\n}",
             "2026-04-18T00:01:00Z"
         ],
     );

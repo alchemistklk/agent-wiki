@@ -1,4 +1,7 @@
 use rusqlite::{Connection, params};
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+use std::error::Error as StdError;
 use std::path::Path;
 
 pub struct Database {
@@ -8,6 +11,19 @@ pub struct Database {
 impl Database {
     pub fn open(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
         let conn = Connection::open(path)?;
+        conn.create_scalar_function(
+            "canonical_json",
+            1,
+            rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+            |ctx| {
+                let text = ctx.get::<String>(0)?;
+                canonical_json_string(&text).map_err(|err| {
+                    rusqlite::Error::UserFunctionError(
+                        Box::new(err) as Box<dyn StdError + Send + Sync>
+                    )
+                })
+            },
+        )?;
         conn.execute_batch(
             "
             CREATE TABLE IF NOT EXISTS jobs (
@@ -15,6 +31,7 @@ impl Database {
               kind TEXT NOT NULL,
               status TEXT NOT NULL,
               payload_json TEXT NOT NULL,
+              payload_fingerprint TEXT GENERATED ALWAYS AS (canonical_json(payload_json)) STORED,
               created_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS sources (
@@ -32,7 +49,7 @@ impl Database {
             CREATE UNIQUE INDEX IF NOT EXISTS idx_sources_path_unique
               ON sources(path);
             CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_kind_payload_unique
-              ON jobs(kind, payload_json);
+              ON jobs(kind, payload_fingerprint);
             ",
         )?;
         Ok(Self { conn })
@@ -44,5 +61,29 @@ impl Database {
             .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")?;
         let rows = stmt.query_map(params![], |row| row.get::<_, String>(0))?;
         rows.collect()
+    }
+
+    pub fn execute<P: rusqlite::Params>(&self, sql: &str, params: P) -> rusqlite::Result<usize> {
+        self.conn.execute(sql, params)
+    }
+}
+
+fn canonical_json_string(input: &str) -> Result<String, serde_json::Error> {
+    let value: Value = serde_json::from_str(input)?;
+    let normalized = canonicalize_value(value);
+    serde_json::to_string(&normalized)
+}
+
+fn canonicalize_value(value: Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut sorted = BTreeMap::new();
+            for (key, value) in map {
+                sorted.insert(key, canonicalize_value(value));
+            }
+            Value::Object(Map::from_iter(sorted))
+        }
+        Value::Array(values) => Value::Array(values.into_iter().map(canonicalize_value).collect()),
+        other => other,
     }
 }
