@@ -1,4 +1,4 @@
-use crate::db::Database;
+use crate::db::{Database, SourceWriteOutcome};
 use crate::jobs::enqueue_ingest_source_job;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -27,7 +27,10 @@ pub fn fingerprint_file(path: impl AsRef<Path>) -> anyhow::Result<String> {
     Ok(format!("sha256:{digest:x}"))
 }
 
-pub fn scan_sources(db: &Database, inbox: impl AsRef<Path>) -> anyhow::Result<SourceScanSummary> {
+pub fn scan_sources(
+    db: &mut Database,
+    inbox: impl AsRef<Path>,
+) -> anyhow::Result<SourceScanSummary> {
     let inbox = inbox.as_ref();
     if !inbox.exists() {
         return Ok(SourceScanSummary::default());
@@ -50,11 +53,16 @@ pub fn scan_sources(db: &Database, inbox: impl AsRef<Path>) -> anyhow::Result<So
             status: "new".to_string(),
         };
 
-        if db.insert_source(&source)? {
-            summary.created_sources += 1;
-            if enqueue_ingest_source_job(db, &path, &fingerprint, sequence)? {
+        let job = enqueue_ingest_source_job(&path, &fingerprint, sequence)?;
+        match db.upsert_source_and_enqueue_job(&source, &job)? {
+            SourceWriteOutcome::InsertedAndQueued => {
+                summary.created_sources += 1;
                 summary.created_jobs += 1;
             }
+            SourceWriteOutcome::UpdatedAndQueued => {
+                summary.created_jobs += 1;
+            }
+            SourceWriteOutcome::Unchanged => {}
         }
     }
 

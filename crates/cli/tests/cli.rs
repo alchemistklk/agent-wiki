@@ -111,3 +111,72 @@ fn jobs_next_returns_oldest_pending_job() {
         )
     );
 }
+
+#[test]
+fn sources_scan_requeues_modified_files() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("sample");
+
+    let init = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
+    assert!(init.status.success());
+
+    let article = root.join("sources/inbox/article.md");
+    fs::write(&article, "# First\n").unwrap();
+
+    let first_scan = run_cli(&["sources", "scan", root.to_str().unwrap(), "--json"]);
+    assert!(first_scan.status.success());
+    let first_json = parse_json(&first_scan.stdout);
+    assert_eq!(first_json["data"]["scan"]["created_sources"], 1);
+    assert_eq!(first_json["data"]["scan"]["created_jobs"], 1);
+
+    fs::write(&article, "# Second\n").unwrap();
+
+    let second_scan = run_cli(&["sources", "scan", root.to_str().unwrap(), "--json"]);
+    assert!(second_scan.status.success());
+    let second_json = parse_json(&second_scan.stdout);
+    assert_eq!(second_json["data"]["scan"]["created_sources"], 0);
+    assert_eq!(second_json["data"]["scan"]["created_jobs"], 1);
+
+    let status = run_cli(&["workspace", "status", root.to_str().unwrap(), "--json"]);
+    let status_json = parse_json(&status.stdout);
+    assert_eq!(status_json["data"]["counts"]["sources"], 1);
+    assert_eq!(status_json["data"]["counts"]["jobs"], 2);
+    assert_eq!(status_json["data"]["counts"]["pending_jobs"], 2);
+}
+
+#[test]
+fn workspace_status_and_jobs_next_do_not_mutate_database_bytes() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("sample");
+
+    let init = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
+    assert!(init.status.success());
+
+    fs::write(root.join("sources/inbox/article.md"), "# Hello\n").unwrap();
+    let scan = run_cli(&["sources", "scan", root.to_str().unwrap(), "--json"]);
+    assert!(scan.status.success());
+
+    let db_path = root.join("state/jobs.db");
+    let before = fs::read(&db_path).unwrap();
+
+    let status = run_cli(&["workspace", "status", root.to_str().unwrap(), "--json"]);
+    assert!(status.status.success());
+    let after_status = fs::read(&db_path).unwrap();
+    assert_eq!(before, after_status);
+
+    let next = run_cli(&["jobs", "next", root.to_str().unwrap(), "--json"]);
+    assert!(next.status.success());
+    let after_next = fs::read(&db_path).unwrap();
+    assert_eq!(before, after_next);
+}
+
+#[test]
+fn malformed_cli_invocations_return_canonical_json_errors() {
+    let output = run_cli(&["workspace"]);
+
+    assert!(!output.status.success());
+    let json = parse_json(&output.stdout);
+    assert_eq!(json["version"], "v1");
+    assert!(!json["ok"].as_bool().unwrap());
+    assert!(json["error"]["message"].as_str().unwrap().contains("Usage"));
+}

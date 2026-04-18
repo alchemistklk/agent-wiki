@@ -7,7 +7,7 @@ use agent_wiki_core::{
     jobs, sources,
 };
 use anyhow::{Result, ensure};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, error::ErrorKind};
 use serde_json::{Value, json};
 use workspace_format::{WorkspacePaths, initialize_workspace};
 
@@ -68,7 +68,26 @@ enum JobsCommands {
 
 fn main() {
     let request_id = request_id_token();
-    if let Err(error) = run(&request_id) {
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(error) => {
+            if matches!(
+                error.kind(),
+                ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
+            ) {
+                error.print().expect("clap help/version prints");
+                std::process::exit(0);
+            }
+            let envelope = error_envelope(&request_id, &error.to_string());
+            println!(
+                "{}",
+                serde_json::to_string(&envelope).expect("error envelope serializes")
+            );
+            std::process::exit(1);
+        }
+    };
+
+    if let Err(error) = run(cli, &request_id) {
         let envelope = error_envelope(&request_id, &error);
         println!(
             "{}",
@@ -78,8 +97,7 @@ fn main() {
     }
 }
 
-fn run(request_id: &str) -> Result<()> {
-    let cli = Cli::parse();
+fn run(cli: Cli, request_id: &str) -> Result<()> {
     let envelope = match cli.command {
         Commands::Workspace { command } => match command {
             WorkspaceCommands::Init { path, json } => {
@@ -124,7 +142,7 @@ fn workspace_status(request_id: &str, root: impl AsRef<Path>) -> Result<Value> {
     let paths = WorkspacePaths::new(root);
     let db_path = database_path(&paths);
     let counts = if db_path.exists() {
-        Database::open(&db_path)?.workspace_counts()?
+        Database::open_read_only(&db_path)?.workspace_counts()?
     } else {
         WorkspaceCounts::default()
     };
@@ -158,8 +176,8 @@ fn sources_scan(request_id: &str, root: impl AsRef<Path>) -> Result<Value> {
         "workspace is not initialized: missing sources/inbox"
     );
     fs::create_dir_all(&paths.state_root)?;
-    let db = Database::open(database_path(&paths))?;
-    let scan = sources::scan_sources(&db, &paths.sources_inbox)?;
+    let mut db = Database::open(database_path(&paths))?;
+    let scan = sources::scan_sources(&mut db, &paths.sources_inbox)?;
 
     Ok(success_envelope(
         request_id,
@@ -178,7 +196,7 @@ fn jobs_next(request_id: &str, root: impl AsRef<Path>) -> Result<Value> {
     let paths = WorkspacePaths::new(root);
     let db_path = database_path(&paths);
     let job = if db_path.exists() {
-        Some(Database::open(&db_path)?.next_pending_job()?)
+        Some(Database::open_read_only(&db_path)?.next_pending_job()?)
     } else {
         None
     }
@@ -241,7 +259,7 @@ fn success_envelope(request_id: &str, data: Value) -> Value {
     })
 }
 
-fn error_envelope(request_id: &str, error: &anyhow::Error) -> Value {
+fn error_envelope(request_id: &str, error: impl std::fmt::Display) -> Value {
     json!({
         "version": "v1",
         "request_id": request_id,

@@ -1,4 +1,3 @@
-use crate::db::Database;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -21,11 +20,10 @@ impl JobRecord {
 }
 
 pub fn enqueue_ingest_source_job(
-    db: &Database,
     source_path: impl AsRef<Path>,
     fingerprint: &str,
     sequence: usize,
-) -> anyhow::Result<bool> {
+) -> anyhow::Result<JobRecord> {
     let payload = json!({
         "path": source_path.as_ref().to_string_lossy(),
         "fingerprint": fingerprint,
@@ -38,11 +36,7 @@ pub fn enqueue_ingest_source_job(
         created_at: created_at_token(sequence),
     };
 
-    Ok(db.insert_job(&job)?)
-}
-
-pub fn next_pending_job(db: &Database) -> anyhow::Result<Option<JobRecord>> {
-    Ok(db.next_pending_job()?)
+    Ok(job)
 }
 
 fn created_at_token(sequence: usize) -> String {

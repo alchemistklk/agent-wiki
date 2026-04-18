@@ -1,6 +1,6 @@
 use crate::jobs::JobRecord;
 use crate::sources::SourceRecord;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::error::Error as StdError;
@@ -72,6 +72,11 @@ impl Database {
         Ok(Self { conn })
     }
 
+    pub fn open_read_only(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        Ok(Self { conn })
+    }
+
     pub fn table_names(&self) -> rusqlite::Result<Vec<String>> {
         let mut stmt = self
             .conn
@@ -103,31 +108,69 @@ impl Database {
         })
     }
 
-    pub fn insert_source(&self, source: &SourceRecord) -> rusqlite::Result<bool> {
-        let changed = self.conn.execute(
-            "INSERT OR IGNORE INTO sources (id, path, fingerprint, status) VALUES (?1, ?2, ?3, ?4)",
-            params![
-                &source.id,
-                &source.path,
-                &source.fingerprint,
-                &source.status
-            ],
-        )?;
-        Ok(changed > 0)
-    }
+    pub fn upsert_source_and_enqueue_job(
+        &mut self,
+        source: &SourceRecord,
+        job: &JobRecord,
+    ) -> rusqlite::Result<SourceWriteOutcome> {
+        let tx = self.conn.transaction()?;
+        let existing = tx
+            .query_row(
+                "SELECT id, fingerprint FROM sources WHERE path = ?1",
+                params![&source.path],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+            )
+            .optional()?;
 
-    pub fn insert_job(&self, job: &JobRecord) -> rusqlite::Result<bool> {
-        let changed = self.conn.execute(
-            "INSERT OR IGNORE INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![
-                &job.id,
-                &job.kind,
-                &job.status,
-                &job.payload_json,
-                &job.created_at
-            ],
-        )?;
-        Ok(changed > 0)
+        let outcome = match existing {
+            None => {
+                tx.execute(
+                    "INSERT INTO sources (id, path, fingerprint, status) VALUES (?1, ?2, ?3, ?4)",
+                    params![
+                        &source.id,
+                        &source.path,
+                        &source.fingerprint,
+                        &source.status
+                    ],
+                )?;
+                tx.execute(
+                    "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![
+                        &job.id,
+                        &job.kind,
+                        &job.status,
+                        &job.payload_json,
+                        &job.created_at
+                    ],
+                )?;
+                SourceWriteOutcome::InsertedAndQueued
+            }
+            Some((_source_id, existing_fingerprint))
+                if existing_fingerprint == source.fingerprint =>
+            {
+                SourceWriteOutcome::Unchanged
+            }
+            Some((source_id, _)) => {
+                tx.execute(
+                    "UPDATE sources SET fingerprint = ?1, status = ?2 WHERE id = ?3",
+                    params![&source.fingerprint, "updated", source_id],
+                )?;
+                tx.execute(
+                    "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![
+                        &job.id,
+                        &job.kind,
+                        &job.status,
+                        &job.payload_json,
+                        &job.created_at
+                    ],
+                )?;
+                SourceWriteOutcome::UpdatedAndQueued
+            }
+        };
+
+        tx.commit()?;
+        Ok(outcome)
     }
 
     pub fn next_pending_job(&self) -> rusqlite::Result<Option<JobRecord>> {
@@ -153,6 +196,13 @@ impl Database {
             )
             .optional()
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceWriteOutcome {
+    InsertedAndQueued,
+    UpdatedAndQueued,
+    Unchanged,
 }
 
 fn canonical_json_string(input: &str) -> Result<String, serde_json::Error> {
