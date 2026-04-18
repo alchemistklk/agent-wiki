@@ -1,8 +1,10 @@
 use crate::db::{Database, SourceWriteOutcome};
+use anyhow::ensure;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
+use workspace_format::WorkspacePaths;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceScanSummary {
@@ -15,6 +17,17 @@ pub fn fingerprint_file(path: impl AsRef<Path>) -> anyhow::Result<String> {
     let bytes = fs::read(path)?;
     let digest = Sha256::digest(bytes);
     Ok(format!("sha256:{digest:x}"))
+}
+
+pub fn refresh_workspace(root: impl AsRef<Path>) -> anyhow::Result<SourceScanSummary> {
+    let paths = WorkspacePaths::new(root);
+    ensure!(
+        paths.sources_inbox.is_dir(),
+        "workspace is not initialized: missing sources/inbox"
+    );
+    fs::create_dir_all(&paths.state_root)?;
+    let mut db = Database::open(paths.state_root.join("jobs.db"))?;
+    scan_sources(&mut db, &paths.sources_inbox)
 }
 
 pub fn scan_sources(

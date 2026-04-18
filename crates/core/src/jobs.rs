@@ -4,6 +4,8 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
+pub const INGEST_SOURCE_JOB_KIND: &str = "ingest-source";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JobRecord {
     pub id: String,
@@ -34,7 +36,7 @@ pub fn enqueue_ingest_source_job(
     });
     let job = JobRecord {
         id: format!("job-{}", Uuid::new_v4()),
-        kind: "ingest-source".to_string(),
+        kind: INGEST_SOURCE_JOB_KIND.to_string(),
         status: "pending".to_string(),
         queue_key,
         payload_json: serde_json::to_string(&payload).expect("json payload serializes"),
