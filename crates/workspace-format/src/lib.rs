@@ -51,17 +51,25 @@ pub fn initialize_workspace(root: impl AsRef<Path>) -> std::io::Result<()> {
         fs::create_dir_all(dir)?;
     }
 
-    fs::write(paths.wiki_root.join("index.md"), "# Wiki Index\n")?;
-    fs::write(paths.wiki_root.join("log.md"), "# Change Log\n")?;
-    fs::write(paths.config_root.join("workspace.yaml"), "version: v1\n")?;
-    fs::write(
+    write_if_missing(paths.wiki_root.join("index.md"), "# Wiki Index\n")?;
+    write_if_missing(paths.wiki_root.join("log.md"), "# Change Log\n")?;
+    write_if_missing(paths.config_root.join("workspace.yaml"), "version: v1\n")?;
+    write_if_missing(
         paths.config_root.join("AGENTS.md"),
         "Use agent-wiki workspace rules.\n",
     )?;
-    fs::write(
+    write_if_missing(
         paths.config_root.join("CLAUDE.md"),
         "Use agent-wiki workspace rules.\n",
     )?;
+
+    Ok(())
+}
+
+fn write_if_missing(path: PathBuf, contents: &str) -> std::io::Result<()> {
+    if !path.exists() {
+        fs::write(path, contents)?;
+    }
 
     Ok(())
 }
