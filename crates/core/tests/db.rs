@@ -77,3 +77,74 @@ fn duplicate_source_rows_and_duplicate_jobs_are_rejected() {
     );
     assert!(duplicate_job.is_err());
 }
+
+#[test]
+fn reopening_a_pre_fix_database_upgrades_job_identity() {
+    let temp = tempdir().unwrap();
+    let db_path = temp.path().join("agent-wiki.db");
+
+    {
+        let conn = Connection::open(&db_path).unwrap();
+        conn.execute_batch(
+            "
+            CREATE TABLE jobs (
+              id TEXT PRIMARY KEY,
+              kind TEXT NOT NULL,
+              status TEXT NOT NULL,
+              payload_json TEXT NOT NULL,
+              created_at TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX idx_jobs_kind_payload_unique
+              ON jobs(kind, payload_json);
+            CREATE TABLE sources (
+              id TEXT PRIMARY KEY,
+              path TEXT NOT NULL,
+              fingerprint TEXT NOT NULL,
+              status TEXT NOT NULL
+            );
+            CREATE TABLE reviews (
+              id TEXT PRIMARY KEY,
+              title TEXT NOT NULL,
+              status TEXT NOT NULL,
+              details_json TEXT NOT NULL
+            );
+            ",
+        )
+        .unwrap();
+    }
+
+    let db = Database::open(&db_path).unwrap();
+
+    let index_sql: Option<String> = {
+        let conn = Connection::open(&db_path).unwrap();
+        conn.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_jobs_kind_payload_unique'")
+            .unwrap()
+            .query_row(params![], |row| row.get::<_, Option<String>>(0))
+            .unwrap()
+    };
+    let index_sql = index_sql.unwrap();
+    assert!(index_sql.contains("canonical_json(payload_json)"));
+
+    db.execute(
+        "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            "job-1",
+            "ingest-source",
+            "pending",
+            "{\"path\":\"/tmp/wiki/a.md\",\"priority\":1}",
+            "2026-04-18T00:00:00Z"
+        ],
+    )
+    .unwrap();
+    let duplicate_job = db.execute(
+        "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            "job-2",
+            "ingest-source",
+            "pending",
+            "{\n  \"priority\": 1,\n  \"path\": \"/tmp/wiki/a.md\"\n}",
+            "2026-04-18T00:01:00Z"
+        ],
+    );
+    assert!(duplicate_job.is_err());
+}

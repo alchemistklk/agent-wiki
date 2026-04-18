@@ -31,7 +31,6 @@ impl Database {
               kind TEXT NOT NULL,
               status TEXT NOT NULL,
               payload_json TEXT NOT NULL,
-              payload_fingerprint TEXT GENERATED ALWAYS AS (canonical_json(payload_json)) STORED,
               created_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS sources (
@@ -48,8 +47,13 @@ impl Database {
             );
             CREATE UNIQUE INDEX IF NOT EXISTS idx_sources_path_unique
               ON sources(path);
+            ",
+        )?;
+        conn.execute_batch(
+            "
+            DROP INDEX IF EXISTS idx_jobs_kind_payload_unique;
             CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_kind_payload_unique
-              ON jobs(kind, payload_fingerprint);
+              ON jobs(kind, canonical_json(payload_json));
             ",
         )?;
         Ok(Self { conn })
