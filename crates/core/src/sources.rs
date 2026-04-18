@@ -1,18 +1,8 @@
 use crate::db::{Database, SourceWriteOutcome};
-use crate::jobs::enqueue_ingest_source_job;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
-use uuid::Uuid;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SourceRecord {
-    pub id: String,
-    pub path: String,
-    pub fingerprint: String,
-    pub status: String,
-}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceScanSummary {
@@ -46,15 +36,7 @@ pub fn scan_sources(
     for (sequence, path) in entries.into_iter().enumerate() {
         summary.examined += 1;
         let fingerprint = fingerprint_file(&path)?;
-        let source = SourceRecord {
-            id: format!("source-{}", Uuid::new_v4()),
-            path: path.to_string_lossy().into_owned(),
-            fingerprint: fingerprint.clone(),
-            status: "new".to_string(),
-        };
-
-        let job = enqueue_ingest_source_job(&path, &fingerprint, sequence)?;
-        match db.upsert_source_and_enqueue_job(&source, &job)? {
+        match db.record_source_scan_event(&path, &fingerprint, sequence)? {
             SourceWriteOutcome::InsertedAndQueued => {
                 summary.created_sources += 1;
                 summary.created_jobs += 1;

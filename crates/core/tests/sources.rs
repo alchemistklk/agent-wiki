@@ -24,11 +24,12 @@ fn source_scan_rolls_back_when_job_enqueue_conflicts() {
     .to_string();
 
     db.execute(
-        "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO jobs (id, kind, status, queue_key, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             "job-existing",
             "ingest-source",
             "pending",
+            format!("source:{}#revision:1", file_path.to_string_lossy()),
             payload_json,
             "2026-04-18T00:00:00Z"
         ],

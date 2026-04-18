@@ -244,6 +244,7 @@ fn job_descriptor(job: jobs::JobRecord) -> Value {
         "id": job.id,
         "kind": job.kind,
         "status": job.status,
+        "queue_key": job.queue_key,
         "created_at": job.created_at,
         "payload": job.payload_value(),
     })

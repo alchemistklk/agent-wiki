@@ -113,7 +113,7 @@ fn jobs_next_returns_oldest_pending_job() {
 }
 
 #[test]
-fn sources_scan_requeues_modified_files() {
+fn sources_scan_requeues_after_a_b_a_content_cycle() {
     let temp = tempdir().unwrap();
     let root = temp.path().join("sample");
 
@@ -137,11 +137,19 @@ fn sources_scan_requeues_modified_files() {
     assert_eq!(second_json["data"]["scan"]["created_sources"], 0);
     assert_eq!(second_json["data"]["scan"]["created_jobs"], 1);
 
+    fs::write(&article, "# First\n").unwrap();
+
+    let third_scan = run_cli(&["sources", "scan", root.to_str().unwrap(), "--json"]);
+    assert!(third_scan.status.success());
+    let third_json = parse_json(&third_scan.stdout);
+    assert_eq!(third_json["data"]["scan"]["created_sources"], 0);
+    assert_eq!(third_json["data"]["scan"]["created_jobs"], 1);
+
     let status = run_cli(&["workspace", "status", root.to_str().unwrap(), "--json"]);
     let status_json = parse_json(&status.stdout);
     assert_eq!(status_json["data"]["counts"]["sources"], 1);
-    assert_eq!(status_json["data"]["counts"]["jobs"], 2);
-    assert_eq!(status_json["data"]["counts"]["pending_jobs"], 2);
+    assert_eq!(status_json["data"]["counts"]["jobs"], 3);
+    assert_eq!(status_json["data"]["counts"]["pending_jobs"], 3);
 }
 
 #[test]

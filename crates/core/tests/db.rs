@@ -30,7 +30,7 @@ fn database_bootstrap_adds_duplicate_prevention_indexes() {
     assert!(source_indexes.is_some());
 
     let job_indexes = conn
-        .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_jobs_kind_payload_unique'")
+        .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_jobs_kind_queue_unique'")
         .unwrap()
         .query_row(params![], |row| row.get::<_, Option<String>>(0))
         .unwrap();
@@ -55,22 +55,24 @@ fn duplicate_source_rows_and_duplicate_jobs_are_rejected() {
     assert!(duplicate_source.is_err());
 
     db.execute(
-        "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO jobs (id, kind, status, queue_key, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             "job-1",
             "ingest-source",
             "pending",
+            "source:/tmp/wiki/a.md#revision:1",
             "{\"path\":\"/tmp/wiki/a.md\",\"priority\":1}",
             "2026-04-18T00:00:00Z"
         ],
     )
     .unwrap();
     let duplicate_job = db.execute(
-        "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO jobs (id, kind, status, queue_key, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             "job-2",
             "ingest-source",
             "pending",
+            "source:/tmp/wiki/a.md#revision:1",
             "{\n  \"priority\": 1,\n  \"path\": \"/tmp/wiki/a.md\"\n}",
             "2026-04-18T00:01:00Z"
         ],
@@ -140,12 +142,12 @@ fn reopening_a_pre_fix_database_upgrades_job_identity() {
 
     let conn = Connection::open(&db_path).unwrap();
     let index_sql: Option<String> = conn
-        .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_jobs_kind_payload_unique'")
+        .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_jobs_kind_queue_unique'")
         .unwrap()
         .query_row(params![], |row| row.get::<_, Option<String>>(0))
         .unwrap();
     let index_sql = index_sql.unwrap();
-    assert!(index_sql.contains("canonical_json(payload_json)"));
+    assert!(index_sql.contains("queue_key"));
 
     let remaining_jobs: Vec<(String, String)> = conn
         .prepare("SELECT id, created_at FROM jobs ORDER BY created_at ASC, id ASC")
@@ -160,11 +162,12 @@ fn reopening_a_pre_fix_database_upgrades_job_identity() {
     );
 
     let duplicate_job = db.execute(
-        "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO jobs (id, kind, status, queue_key, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             "job-3",
             "ingest-source",
             "pending",
+            "{\"path\":\"/tmp/wiki/a.md\",\"priority\":1}",
             "{\n  \"priority\": 1,\n  \"path\": \"/tmp/wiki/a.md\"\n}",
             "2026-04-18T00:02:00Z"
         ],
