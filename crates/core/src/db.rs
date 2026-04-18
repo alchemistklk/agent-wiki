@@ -29,6 +29,10 @@ impl Database {
               status TEXT NOT NULL,
               details_json TEXT NOT NULL
             );
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_sources_path_unique
+              ON sources(path);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_kind_payload_unique
+              ON jobs(kind, payload_json);
             ",
         )?;
         Ok(Self { conn })
