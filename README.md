@@ -27,3 +27,11 @@ Code can work against the same workspace safely.
 This repository is in the design and planning stage.
 
 See [docs/superpowers/specs/2026-04-18-agent-wiki-design.md](docs/superpowers/specs/2026-04-18-agent-wiki-design.md) for the current design.
+
+## Development Bootstrap
+
+```bash
+cargo test
+pnpm install
+pnpm build:mcp
+```

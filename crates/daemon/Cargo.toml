@@ -1,0 +1,16 @@
+[package]
+name = "agent-wiki-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "agent-wiki-daemon"
+path = "src/main.rs"
+
+[dependencies]
+agent-wiki-core = { path = "../core" }
+anyhow.workspace = true
+notify.workspace = true
+tokio.workspace = true
+workspace-format = { path = "../workspace-format" }

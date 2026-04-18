@@ -1,0 +1,9 @@
+{
+  "name": "agent-wiki",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "build:mcp": "pnpm --filter @agent-wiki/mcp-adapter build",
+    "test:mcp": "pnpm --filter @agent-wiki/mcp-adapter test"
+  }
+}
