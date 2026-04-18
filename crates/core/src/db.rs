@@ -312,12 +312,12 @@ fn created_at_sort_key(input: &str) -> Result<String, std::io::Error> {
     if input.len() >= 22 {
         let prefix = &input[..20];
         if prefix.chars().all(|ch| ch.is_ascii_digit()) && input.as_bytes()[20] == b'-' {
-            return Ok(prefix.to_string());
+            return Ok(input.to_string());
         }
     }
 
     let nanos = iso_utc_to_epoch_nanos(input)?;
-    Ok(format!("{nanos:020}"))
+    Ok(format!("{nanos:020}-000000"))
 }
 
 fn iso_utc_to_epoch_nanos(input: &str) -> Result<i128, std::io::Error> {

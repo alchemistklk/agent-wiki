@@ -185,6 +185,46 @@ fn jobs_next_returns_true_oldest_job_across_mixed_created_at_formats() {
     let json = parse_json(&output.stdout);
     assert_eq!(json["data"]["job"]["id"], "job-legacy");
     assert_eq!(json["data"]["job"]["created_at"], "2026-04-17T10:00:00Z");
+
+    let conn = Connection::open(&db_path).unwrap();
+    conn.execute("DELETE FROM jobs WHERE id = ?1", params!["job-legacy"])
+        .unwrap();
+    conn.execute("DELETE FROM jobs WHERE id = ?1", params!["job-new"])
+        .unwrap();
+    conn.execute(
+        "INSERT INTO jobs (id, kind, status, queue_key, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            "job-suffix-2",
+            "ingest-source",
+            "pending",
+            "source:/tmp/wiki/new.md#revision:3",
+            "{\"path\":\"/tmp/wiki/new.md\",\"sequence\":2}",
+            "01776521095743680000-000002"
+        ],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO jobs (id, kind, status, queue_key, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            "job-suffix-1",
+            "ingest-source",
+            "pending",
+            "source:/tmp/wiki/new.md#revision:4",
+            "{\"path\":\"/tmp/wiki/new.md\",\"sequence\":1}",
+            "01776521095743680000-000001"
+        ],
+    )
+    .unwrap();
+    drop(conn);
+
+    let fifo_output = run_cli(&["jobs", "next", root.to_str().unwrap(), "--json"]);
+    assert!(fifo_output.status.success());
+    let fifo_json = parse_json(&fifo_output.stdout);
+    assert_eq!(fifo_json["data"]["job"]["id"], "job-suffix-1");
+    assert_eq!(
+        fifo_json["data"]["job"]["created_at"],
+        "01776521095743680000-000001"
+    );
 }
 
 #[test]
