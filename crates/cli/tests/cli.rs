@@ -1,6 +1,8 @@
 use std::fs;
 use std::process::Command;
 
+use agent_wiki_core::db::Database;
+use rusqlite::{Connection, params};
 use serde_json::Value;
 use tempfile::tempdir;
 
@@ -110,6 +112,79 @@ fn jobs_next_returns_oldest_pending_job() {
                 .as_ref()
         )
     );
+}
+
+#[test]
+fn jobs_next_returns_true_oldest_job_across_mixed_created_at_formats() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("sample");
+
+    let init = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
+    assert!(init.status.success());
+
+    let db_path = root.join("state/jobs.db");
+    {
+        let conn = Connection::open(&db_path).unwrap();
+        conn.execute_batch(
+            "
+            CREATE TABLE jobs (
+              id TEXT PRIMARY KEY,
+              kind TEXT NOT NULL,
+              status TEXT NOT NULL,
+              payload_json TEXT NOT NULL,
+              created_at TEXT NOT NULL
+            );
+            CREATE TABLE sources (
+              id TEXT PRIMARY KEY,
+              path TEXT NOT NULL,
+              fingerprint TEXT NOT NULL,
+              status TEXT NOT NULL
+            );
+            CREATE TABLE reviews (
+              id TEXT PRIMARY KEY,
+              title TEXT NOT NULL,
+              status TEXT NOT NULL,
+              details_json TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX idx_jobs_kind_payload_unique
+              ON jobs(kind, payload_json);
+            ",
+        )
+        .unwrap();
+
+        conn.execute(
+            "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                "job-legacy",
+                "ingest-source",
+                "pending",
+                "{\"path\":\"/tmp/wiki/legacy.md\"}",
+                "2026-04-17T10:00:00Z"
+            ],
+        )
+        .unwrap();
+    }
+
+    let db = Database::open(&db_path).unwrap();
+    db.execute(
+        "INSERT INTO jobs (id, kind, status, queue_key, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            "job-new",
+            "ingest-source",
+            "pending",
+            "source:/tmp/wiki/new.md#revision:2",
+            "{\"path\":\"/tmp/wiki/new.md\"}",
+            "01776520739873828000-000000"
+        ],
+    )
+    .unwrap();
+    drop(db);
+
+    let output = run_cli(&["jobs", "next", root.to_str().unwrap(), "--json"]);
+    assert!(output.status.success());
+    let json = parse_json(&output.stdout);
+    assert_eq!(json["data"]["job"]["id"], "job-legacy");
+    assert_eq!(json["data"]["job"]["created_at"], "2026-04-17T10:00:00Z");
 }
 
 #[test]

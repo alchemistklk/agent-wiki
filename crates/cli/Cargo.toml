@@ -16,4 +16,5 @@ serde_json.workspace = true
 workspace-format = { path = "../workspace-format" }
 
 [dev-dependencies]
+rusqlite.workspace = true
 tempfile = "3"

@@ -21,6 +21,7 @@ impl Database {
     pub fn open(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
         let mut conn = Connection::open(path)?;
         register_canonical_json(&conn)?;
+        register_created_at_sort_key(&conn)?;
         conn.execute_batch(
             "
             CREATE TABLE IF NOT EXISTS jobs (
@@ -71,6 +72,7 @@ impl Database {
     pub fn open_read_only(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
         let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         register_canonical_json(&conn)?;
+        register_created_at_sort_key(&conn)?;
         Ok(Self { conn })
     }
 
@@ -188,35 +190,27 @@ impl Database {
     }
 
     pub fn next_pending_job(&self) -> rusqlite::Result<Option<JobRecord>> {
-        let select = if self.jobs_table_has_queue_key()? {
-            "
-            SELECT id, kind, status, queue_key, payload_json, created_at
-            FROM jobs
-            WHERE status = 'pending'
-            ORDER BY created_at ASC, id ASC
-            LIMIT 1
-            "
-        } else {
-            "
-            SELECT id, kind, status, canonical_json(payload_json) AS queue_key, payload_json, created_at
-            FROM jobs
-            WHERE status = 'pending'
-            ORDER BY created_at ASC, id ASC
-            LIMIT 1
-            "
-        };
-
         self.conn
-            .query_row(select, params![], |row| {
-                Ok(JobRecord {
-                    id: row.get(0)?,
-                    kind: row.get(1)?,
-                    status: row.get(2)?,
-                    queue_key: row.get(3)?,
-                    payload_json: row.get(4)?,
-                    created_at: row.get(5)?,
-                })
-            })
+            .query_row(
+                "
+                SELECT id, kind, status, queue_key, payload_json, created_at
+                FROM jobs
+                WHERE status = 'pending'
+                ORDER BY created_at_sort_key(created_at) ASC, id ASC
+                LIMIT 1
+                ",
+                params![],
+                |row| {
+                    Ok(JobRecord {
+                        id: row.get(0)?,
+                        kind: row.get(1)?,
+                        status: row.get(2)?,
+                        queue_key: row.get(3)?,
+                        payload_json: row.get(4)?,
+                        created_at: row.get(5)?,
+                    })
+                },
+            )
             .optional()
     }
 }
@@ -300,12 +294,85 @@ fn register_canonical_json(conn: &Connection) -> rusqlite::Result<()> {
     )
 }
 
-impl Database {
-    fn jobs_table_has_queue_key(&self) -> rusqlite::Result<bool> {
-        let mut stmt = self.conn.prepare("PRAGMA table_info(jobs)")?;
-        let columns = stmt
-            .query_map(params![], |row| row.get::<_, String>(1))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(columns.iter().any(|column| column == "queue_key"))
+fn register_created_at_sort_key(conn: &Connection) -> rusqlite::Result<()> {
+    conn.create_scalar_function(
+        "created_at_sort_key",
+        1,
+        rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            let text = ctx.get::<String>(0)?;
+            created_at_sort_key(&text).map_err(|err| {
+                rusqlite::Error::UserFunctionError(Box::new(err) as Box<dyn StdError + Send + Sync>)
+            })
+        },
+    )
+}
+
+fn created_at_sort_key(input: &str) -> Result<String, std::io::Error> {
+    if input.len() >= 22 {
+        let prefix = &input[..20];
+        if prefix.chars().all(|ch| ch.is_ascii_digit()) && input.as_bytes()[20] == b'-' {
+            return Ok(prefix.to_string());
+        }
     }
+
+    let nanos = iso_utc_to_epoch_nanos(input)?;
+    Ok(format!("{nanos:020}"))
+}
+
+fn iso_utc_to_epoch_nanos(input: &str) -> Result<i128, std::io::Error> {
+    let bytes = input.as_bytes();
+    if bytes.len() != 20
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || bytes[10] != b'T'
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+        || bytes[19] != b'Z'
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("unsupported created_at format: {input}"),
+        ));
+    }
+
+    let year = parse_decimal(&bytes[0..4])? as i64;
+    let month = parse_decimal(&bytes[5..7])? as i64;
+    let day = parse_decimal(&bytes[8..10])? as i64;
+    let hour = parse_decimal(&bytes[11..13])? as i64;
+    let minute = parse_decimal(&bytes[14..16])? as i64;
+    let second = parse_decimal(&bytes[17..19])? as i64;
+
+    let days = days_from_civil(year, month, day);
+    let total_seconds = i128::from(days) * 86_400
+        + i128::from(hour) * 3_600
+        + i128::from(minute) * 60
+        + i128::from(second);
+    Ok(total_seconds * 1_000_000_000)
+}
+
+fn parse_decimal(slice: &[u8]) -> Result<u32, std::io::Error> {
+    let mut value = 0_u32;
+    for byte in slice {
+        if !byte.is_ascii_digit() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "invalid decimal digits",
+            ));
+        }
+        value = value
+            .saturating_mul(10)
+            .saturating_add(u32::from(byte - b'0'));
+    }
+    Ok(value)
+}
+
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = year - i64::from(month <= 2);
+    let era = if year >= 0 { year } else { year - 399 } / 400;
+    let yoe = year - era * 400;
+    let month = month + if month > 2 { -3 } else { 9 };
+    let doy = (153 * month + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
 }
