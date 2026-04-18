@@ -1,6 +1,9 @@
 use std::process::{Command, Stdio};
+use std::sync::mpsc::channel;
+use std::time::Duration;
 
 use agent_wiki_core::db::Database;
+use agent_wiki_daemon::run_watch_loop_until;
 use tempfile::tempdir;
 use workspace_format::initialize_workspace;
 
@@ -30,4 +33,53 @@ fn daemon_refreshes_sources_in_once_mode() {
     assert_eq!(counts.sources, 1);
     assert_eq!(counts.jobs, 1);
     assert_eq!(counts.pending_jobs, 1);
+}
+
+#[test]
+fn daemon_watch_loop_refreshes_after_a_live_source_change() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("workspace");
+    initialize_workspace(&root).unwrap();
+
+    let (tx, rx) = channel();
+    let watch_root = root.clone();
+    std::thread::spawn(move || {
+        let result = run_watch_loop_until(watch_root, 2);
+        tx.send(result).unwrap();
+    });
+
+    wait_for(
+        Duration::from_secs(5),
+        || root.join("state/jobs.db").exists(),
+        "daemon to finish its initial refresh",
+    );
+
+    std::fs::write(
+        root.join("sources/inbox/article.md"),
+        "# Hello from watch\n",
+    )
+    .unwrap();
+
+    let result = rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("watch loop to exit after the watched refresh");
+    result.unwrap();
+
+    let db = Database::open_read_only(root.join("state/jobs.db")).unwrap();
+    let counts = db.workspace_counts().unwrap();
+    assert_eq!(counts.sources, 1);
+    assert_eq!(counts.jobs, 1);
+    assert_eq!(counts.pending_jobs, 1);
+}
+
+fn wait_for(timeout: Duration, condition: impl Fn() -> bool, message: &str) {
+    let started = std::time::Instant::now();
+    while started.elapsed() < timeout {
+        if condition() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+
+    panic!("timed out waiting for {message}");
 }

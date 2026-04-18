@@ -35,6 +35,11 @@ impl Default for WatchConfig {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+struct WatchLoopControl {
+    max_completed_refreshes: Option<usize>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct StabilityCandidate {
     token: u64,
@@ -126,6 +131,19 @@ pub fn run_refresh_once(root: &Path) -> Result<SourceScanSummary> {
 }
 
 pub fn run_watch_loop(root: PathBuf) -> Result<()> {
+    run_watch_loop_with_control(root, WatchLoopControl::default())
+}
+
+pub fn run_watch_loop_until(root: PathBuf, completed_refreshes: usize) -> Result<()> {
+    run_watch_loop_with_control(
+        root,
+        WatchLoopControl {
+            max_completed_refreshes: Some(completed_refreshes),
+        },
+    )
+}
+
+fn run_watch_loop_with_control(root: PathBuf, control: WatchLoopControl) -> Result<()> {
     let paths = WorkspacePaths::new(&root);
     let (tx, rx) = channel();
     let mut watcher = notify::recommended_watcher(move |result| {
@@ -137,6 +155,7 @@ pub fn run_watch_loop(root: PathBuf) -> Result<()> {
 
     let mut state = WatchState::new(WatchConfig::default());
     state.queue_initial_refresh(Instant::now());
+    let mut completed_refreshes = 0_usize;
 
     loop {
         let now = Instant::now();
@@ -158,6 +177,14 @@ pub fn run_watch_loop(root: PathBuf) -> Result<()> {
                         "daemon refresh complete: examined={}, created_sources={}, created_jobs={}",
                         summary.examined, summary.created_sources, summary.created_jobs
                     );
+                    completed_refreshes += 1;
+                    if control
+                        .max_completed_refreshes
+                        .map(|limit| completed_refreshes >= limit)
+                        .unwrap_or(false)
+                    {
+                        break;
+                    }
                 }
                 RefreshOutcome::RecoverableError(error) => {
                     eprintln!("daemon refresh failed: {error:#}");
