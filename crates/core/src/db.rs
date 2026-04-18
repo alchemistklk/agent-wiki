@@ -10,7 +10,7 @@ pub struct Database {
 
 impl Database {
     pub fn open(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
-        let conn = Connection::open(path)?;
+        let mut conn = Connection::open(path)?;
         conn.create_scalar_function(
             "canonical_json",
             1,
@@ -24,7 +24,8 @@ impl Database {
                 })
             },
         )?;
-        conn.execute_batch(
+        let tx = conn.transaction()?;
+        tx.execute_batch(
             "
             CREATE TABLE IF NOT EXISTS jobs (
               id TEXT PRIMARY KEY,
@@ -47,15 +48,17 @@ impl Database {
             );
             CREATE UNIQUE INDEX IF NOT EXISTS idx_sources_path_unique
               ON sources(path);
+            DROP INDEX IF EXISTS idx_jobs_kind_payload_unique;
             ",
         )?;
-        conn.execute_batch(
+        reconcile_legacy_duplicate_jobs(&tx)?;
+        tx.execute_batch(
             "
-            DROP INDEX IF EXISTS idx_jobs_kind_payload_unique;
             CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_kind_payload_unique
               ON jobs(kind, canonical_json(payload_json));
             ",
         )?;
+        tx.commit()?;
         Ok(Self { conn })
     }
 
@@ -90,4 +93,24 @@ fn canonicalize_value(value: Value) -> Value {
         Value::Array(values) => Value::Array(values.into_iter().map(canonicalize_value).collect()),
         other => other,
     }
+}
+
+fn reconcile_legacy_duplicate_jobs(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "
+        DELETE FROM jobs
+        WHERE rowid IN (
+          SELECT rowid FROM (
+            SELECT
+              rowid,
+              ROW_NUMBER() OVER (
+                PARTITION BY kind, canonical_json(payload_json)
+                ORDER BY created_at ASC, id ASC, rowid ASC
+              ) AS rn
+            FROM jobs
+          )
+          WHERE rn > 1
+        );
+        ",
+    )
 }

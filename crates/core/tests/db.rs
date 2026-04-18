@@ -111,39 +111,62 @@ fn reopening_a_pre_fix_database_upgrades_job_identity() {
             ",
         )
         .unwrap();
+
+        conn.execute(
+            "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                "job-1",
+                "ingest-source",
+                "pending",
+                "{\"path\":\"/tmp/wiki/a.md\",\"priority\":1}",
+                "2026-04-18T00:00:00Z"
+            ],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                "job-2",
+                "ingest-source",
+                "pending",
+                "{\n  \"priority\": 1,\n  \"path\": \"/tmp/wiki/a.md\"\n}",
+                "2026-04-18T00:01:00Z"
+            ],
+        )
+        .unwrap();
     }
 
     let db = Database::open(&db_path).unwrap();
 
-    let index_sql: Option<String> = {
-        let conn = Connection::open(&db_path).unwrap();
-        conn.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_jobs_kind_payload_unique'")
-            .unwrap()
-            .query_row(params![], |row| row.get::<_, Option<String>>(0))
-            .unwrap()
-    };
+    let conn = Connection::open(&db_path).unwrap();
+    let index_sql: Option<String> = conn
+        .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_jobs_kind_payload_unique'")
+        .unwrap()
+        .query_row(params![], |row| row.get::<_, Option<String>>(0))
+        .unwrap();
     let index_sql = index_sql.unwrap();
     assert!(index_sql.contains("canonical_json(payload_json)"));
 
-    db.execute(
-        "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![
-            "job-1",
-            "ingest-source",
-            "pending",
-            "{\"path\":\"/tmp/wiki/a.md\",\"priority\":1}",
-            "2026-04-18T00:00:00Z"
-        ],
-    )
-    .unwrap();
+    let remaining_jobs: Vec<(String, String)> = conn
+        .prepare("SELECT id, created_at FROM jobs ORDER BY created_at ASC, id ASC")
+        .unwrap()
+        .query_map(params![], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        remaining_jobs,
+        vec![("job-1".to_string(), "2026-04-18T00:00:00Z".to_string())]
+    );
+
     let duplicate_job = db.execute(
         "INSERT INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
-            "job-2",
+            "job-3",
             "ingest-source",
             "pending",
             "{\n  \"priority\": 1,\n  \"path\": \"/tmp/wiki/a.md\"\n}",
-            "2026-04-18T00:01:00Z"
+            "2026-04-18T00:02:00Z"
         ],
     );
     assert!(duplicate_job.is_err());
