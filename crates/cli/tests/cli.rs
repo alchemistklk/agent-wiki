@@ -1,0 +1,113 @@
+use std::fs;
+use std::process::Command;
+
+use serde_json::Value;
+use tempfile::tempdir;
+
+fn run_cli(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_agent-wiki"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn parse_json(stdout: &[u8]) -> Value {
+    serde_json::from_slice(stdout).unwrap()
+}
+
+#[test]
+fn workspace_init_creates_the_workspace() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("sample");
+
+    let output = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
+
+    assert!(output.status.success());
+    let json = parse_json(&output.stdout);
+    assert_eq!(json["version"], "v1");
+    assert!(json["request_id"].as_str().unwrap().len() > 0);
+    assert!(json["ok"].as_bool().unwrap());
+    assert!(json["error"].is_null());
+    assert_eq!(
+        json["data"]["workspace"]["root"].as_str(),
+        Some(root.to_string_lossy().as_ref())
+    );
+    assert!(root.join("sources/inbox").is_dir());
+    assert!(root.join("state").is_dir());
+    assert!(root.join("config/workspace.yaml").is_file());
+}
+
+#[test]
+fn workspace_status_reports_directory_and_count_information() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("sample");
+
+    let init = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
+    assert!(init.status.success());
+
+    let output = run_cli(&["workspace", "status", root.to_str().unwrap(), "--json"]);
+
+    assert!(output.status.success());
+    let json = parse_json(&output.stdout);
+    assert!(json["ok"].as_bool().unwrap());
+    assert_eq!(json["data"]["workspace"]["exists"], true);
+    assert_eq!(json["data"]["counts"]["sources"], 0);
+    assert_eq!(json["data"]["counts"]["jobs"], 0);
+    assert_eq!(json["data"]["counts"]["pending_jobs"], 0);
+}
+
+#[test]
+fn sources_scan_indexes_new_files_and_creates_jobs() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("sample");
+
+    let init = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
+    assert!(init.status.success());
+
+    fs::write(root.join("sources/inbox/article.md"), "# Hello\n").unwrap();
+
+    let output = run_cli(&["sources", "scan", root.to_str().unwrap(), "--json"]);
+
+    assert!(output.status.success());
+    let json = parse_json(&output.stdout);
+    assert!(json["ok"].as_bool().unwrap());
+    assert_eq!(json["data"]["scan"]["created_sources"], 1);
+    assert_eq!(json["data"]["scan"]["created_jobs"], 1);
+
+    let status = run_cli(&["workspace", "status", root.to_str().unwrap(), "--json"]);
+    let status_json = parse_json(&status.stdout);
+    assert_eq!(status_json["data"]["counts"]["sources"], 1);
+    assert_eq!(status_json["data"]["counts"]["jobs"], 1);
+    assert_eq!(status_json["data"]["counts"]["pending_jobs"], 1);
+}
+
+#[test]
+fn jobs_next_returns_oldest_pending_job() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("sample");
+
+    let init = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
+    assert!(init.status.success());
+
+    fs::write(root.join("sources/inbox/first.md"), "# First\n").unwrap();
+    fs::write(root.join("sources/inbox/second.md"), "# Second\n").unwrap();
+
+    let scan = run_cli(&["sources", "scan", root.to_str().unwrap(), "--json"]);
+    assert!(scan.status.success());
+
+    let output = run_cli(&["jobs", "next", root.to_str().unwrap(), "--json"]);
+
+    assert!(output.status.success());
+    let json = parse_json(&output.stdout);
+    assert!(json["ok"].as_bool().unwrap());
+    assert_eq!(json["data"]["job"]["kind"], "ingest-source");
+    assert_eq!(json["data"]["job"]["status"], "pending");
+    assert_eq!(
+        json["data"]["job"]["payload"]["path"].as_str(),
+        Some(
+            root.join("sources/inbox/first.md")
+                .to_string_lossy()
+                .as_ref()
+        )
+    );
+}

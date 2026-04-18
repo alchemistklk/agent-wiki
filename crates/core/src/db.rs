@@ -1,4 +1,6 @@
-use rusqlite::{Connection, params};
+use crate::jobs::JobRecord;
+use crate::sources::SourceRecord;
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::error::Error as StdError;
@@ -6,6 +8,14 @@ use std::path::Path;
 
 pub struct Database {
     conn: Connection,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WorkspaceCounts {
+    pub sources: i64,
+    pub jobs: i64,
+    pub pending_jobs: i64,
+    pub reviews: i64,
 }
 
 impl Database {
@@ -72,6 +82,76 @@ impl Database {
 
     pub fn execute<P: rusqlite::Params>(&self, sql: &str, params: P) -> rusqlite::Result<usize> {
         self.conn.execute(sql, params)
+    }
+
+    pub fn workspace_counts(&self) -> rusqlite::Result<WorkspaceCounts> {
+        Ok(WorkspaceCounts {
+            sources: self
+                .conn
+                .query_row("SELECT COUNT(*) FROM sources", params![], |row| row.get(0))?,
+            jobs: self
+                .conn
+                .query_row("SELECT COUNT(*) FROM jobs", params![], |row| row.get(0))?,
+            pending_jobs: self.conn.query_row(
+                "SELECT COUNT(*) FROM jobs WHERE status = 'pending'",
+                params![],
+                |row| row.get(0),
+            )?,
+            reviews: self
+                .conn
+                .query_row("SELECT COUNT(*) FROM reviews", params![], |row| row.get(0))?,
+        })
+    }
+
+    pub fn insert_source(&self, source: &SourceRecord) -> rusqlite::Result<bool> {
+        let changed = self.conn.execute(
+            "INSERT OR IGNORE INTO sources (id, path, fingerprint, status) VALUES (?1, ?2, ?3, ?4)",
+            params![
+                &source.id,
+                &source.path,
+                &source.fingerprint,
+                &source.status
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn insert_job(&self, job: &JobRecord) -> rusqlite::Result<bool> {
+        let changed = self.conn.execute(
+            "INSERT OR IGNORE INTO jobs (id, kind, status, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                &job.id,
+                &job.kind,
+                &job.status,
+                &job.payload_json,
+                &job.created_at
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn next_pending_job(&self) -> rusqlite::Result<Option<JobRecord>> {
+        self.conn
+            .query_row(
+                "
+                SELECT id, kind, status, payload_json, created_at
+                FROM jobs
+                WHERE status = 'pending'
+                ORDER BY created_at ASC, id ASC
+                LIMIT 1
+                ",
+                params![],
+                |row| {
+                    Ok(JobRecord {
+                        id: row.get(0)?,
+                        kind: row.get(1)?,
+                        status: row.get(2)?,
+                        payload_json: row.get(3)?,
+                        created_at: row.get(4)?,
+                    })
+                },
+            )
+            .optional()
     }
 }
 
