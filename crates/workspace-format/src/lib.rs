@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
@@ -26,4 +27,41 @@ impl WorkspacePaths {
             root,
         }
     }
+}
+
+pub fn initialize_workspace(root: impl AsRef<Path>) -> std::io::Result<()> {
+    let paths = WorkspacePaths::new(root);
+    let wiki_topics = paths.wiki_root.join("topics");
+    let wiki_entities = paths.wiki_root.join("entities");
+    let wiki_sources = paths.wiki_root.join("sources");
+
+    for dir in [
+        &paths.root,
+        &paths.sources_inbox,
+        &paths.sources_processed,
+        &paths.wiki_root,
+        &wiki_topics,
+        &wiki_entities,
+        &wiki_sources,
+        &paths.reviews_open,
+        &paths.reviews_resolved,
+        &paths.state_root,
+        &paths.config_root,
+    ] {
+        fs::create_dir_all(dir)?;
+    }
+
+    fs::write(paths.wiki_root.join("index.md"), "# Wiki Index\n")?;
+    fs::write(paths.wiki_root.join("log.md"), "# Change Log\n")?;
+    fs::write(paths.config_root.join("workspace.yaml"), "version: v1\n")?;
+    fs::write(
+        paths.config_root.join("AGENTS.md"),
+        "Use agent-wiki workspace rules.\n",
+    )?;
+    fs::write(
+        paths.config_root.join("CLAUDE.md"),
+        "Use agent-wiki workspace rules.\n",
+    )?;
+
+    Ok(())
 }
