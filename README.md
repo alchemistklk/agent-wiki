@@ -18,11 +18,17 @@ Code can work against the same workspace safely.
 
 - [docs/architecture.md](docs/architecture.md) describes the current runtime
   shape and data flow.
-- `crates/core`: workspace rules, job model, patch validation, indexing logic
-- `crates/daemon`: background queue runner and file watching
-- `crates/cli`: canonical command surface
-- `crates/workspace-format`: page/frontmatter/path conventions
-- `packages/mcp-adapter`: thin TypeScript wrapper over the Rust interface
+- Current implemented slice:
+  - `crates/workspace-format`: workspace initialization and path conventions
+  - `crates/core`: protocol types, SQLite state, source scanning, and job
+    retrieval
+  - `crates/cli`: JSON commands for `workspace init/status`, `sources scan`,
+    and `jobs next`
+- Present in the repo but not yet feature-complete:
+  - `crates/daemon`: crate and tests for refresh/watch behavior, but not a full
+    end-user daemon workflow
+  - `packages/mcp-adapter`: command-building and protocol-parsing helpers; not
+    full CLI/runtime parity across the planned adapter surface
 
 ## Status
 
@@ -38,7 +44,7 @@ pnpm install
 pnpm --filter @agent-wiki/mcp-adapter build
 ```
 
-## First End-to-End Smoke Test
+## Current Smoke Check
 
 ```bash
 cargo run -p agent-wiki-cli -- workspace init /tmp/agent-wiki-demo --json
@@ -48,5 +54,9 @@ cargo run -p agent-wiki-cli -- jobs next /tmp/agent-wiki-demo --json
 pnpm --filter @agent-wiki/mcp-adapter test
 ```
 
-The current adapter package is still a thin bootstrap layer, so keep the smoke
-flow conservative if the Task 7 mapping has not landed yet.
+This checks the currently implemented Rust CLI flow and then runs the adapter
+package test suite.
+
+The adapter test is narrower than full end-to-end parity: it verifies command
+construction and protocol-envelope parsing, not that every planned adapter
+command is implemented by the current Rust CLI.

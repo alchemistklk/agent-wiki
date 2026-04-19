@@ -26,9 +26,13 @@ pnpm --filter @agent-wiki/mcp-adapter build
 pnpm --filter @agent-wiki/mcp-adapter test
 ```
 
+Today that adapter test covers command construction and protocol-response
+parsing for the adapter package. It does not prove full runtime support for
+every planned adapter command.
+
 ## Smoke Flow
 
-The current end-to-end smoke flow is:
+The current smoke flow for the implemented runtime slice is:
 
 ```bash
 cargo run -p agent-wiki-cli -- workspace init /tmp/agent-wiki-demo --json
@@ -38,6 +42,6 @@ cargo run -p agent-wiki-cli -- jobs next /tmp/agent-wiki-demo --json
 pnpm --filter @agent-wiki/mcp-adapter test
 ```
 
-If the Task 7 adapter mapping is still pending, keep the smoke wording
-conservative and avoid inventing tool names or commands that are not yet
-implemented.
+Treat the first three commands as the actual runtime smoke test. Treat the
+adapter test as a separate package-level check for wrapper behavior, not as
+proof of adapter-to-runtime parity across the broader planned command set.
