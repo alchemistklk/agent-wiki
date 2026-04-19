@@ -17,6 +17,11 @@ pub struct PatchRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ReadContextRequest {
+    pub job_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ReadContextFile {
     pub path: String,
     pub content: String,
@@ -27,6 +32,12 @@ pub struct ReadContextResponse {
     pub job_id: String,
     pub summary: String,
     pub files: Vec<ReadContextFile>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ApplyPatchResponse {
+    pub job_id: String,
+    pub validated: bool,
 }
 
 pub fn validate_patch_paths(request: &PatchRequest) -> Result<()> {

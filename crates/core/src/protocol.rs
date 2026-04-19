@@ -35,6 +35,28 @@ impl ProtocolRequest {
             payload: Value::Object(Default::default()),
         }
     }
+
+    pub fn with_payload(
+        command: impl Into<String>,
+        workspace: impl Into<String>,
+        payload: impl Serialize,
+    ) -> Self {
+        Self {
+            payload: serde_json::to_value(payload).expect("payload serializes"),
+            ..Self::new(command, workspace)
+        }
+    }
+
+    pub fn wiki_read_context(
+        workspace: impl Into<String>,
+        request: crate::wiki::ReadContextRequest,
+    ) -> Self {
+        Self::with_payload("wiki.read_context", workspace, request)
+    }
+
+    pub fn wiki_apply_patch(workspace: impl Into<String>, request: crate::wiki::PatchRequest) -> Self {
+        Self::with_payload("wiki.apply_patch", workspace, request)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,6 +70,10 @@ pub struct ProtocolResponse {
 
 impl ProtocolResponse {
     pub fn ok(request_id: impl Into<String>, data: Value) -> Self {
+        Self::ok_value(request_id, data)
+    }
+
+    pub fn ok_value(request_id: impl Into<String>, data: Value) -> Self {
         Self {
             version: ProtocolVersion::V1,
             request_id: request_id.into(),
@@ -55,5 +81,12 @@ impl ProtocolResponse {
             data: Some(data),
             error: None,
         }
+    }
+
+    pub fn ok_typed<T: Serialize>(request_id: impl Into<String>, data: &T) -> Self {
+        Self::ok_value(
+            request_id,
+            serde_json::to_value(data).expect("response serializes"),
+        )
     }
 }
