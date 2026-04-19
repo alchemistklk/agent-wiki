@@ -1,8 +1,8 @@
 use agent_wiki_core::{
     protocol::ProtocolResponse,
     wiki::{
-        ApplyPatchResponse, PatchChange, PatchRequest, ReadContextFile, ReadContextRequest,
-        ReadContextResponse, validate_patch_paths,
+        ApplyPatchResponse, PatchAuthorization, PatchChange, PatchRequest, ReadContextFile,
+        ReadContextRequest, ReadContextResponse, apply_patch, validate_patch_request,
     },
 };
 
@@ -10,7 +10,6 @@ use agent_wiki_core::{
 fn patch_validation_rejects_paths_outside_the_allowed_list() {
     let request = PatchRequest {
         job_id: "job_1".into(),
-        allowed_paths: vec!["wiki/topics/llm.md".into()],
         changes: vec![PatchChange {
             path: "wiki/other.md".into(),
             operation: "replace".into(),
@@ -18,9 +17,53 @@ fn patch_validation_rejects_paths_outside_the_allowed_list() {
             content: "content".into(),
         }],
     };
+    let authorization = PatchAuthorization::new(["wiki/topics/llm.md"], [(
+        "wiki/topics/llm.md",
+        "sha256:abc",
+    )]);
 
-    let error = validate_patch_paths(&request).unwrap_err();
+    let error = validate_patch_request(&request, &authorization).unwrap_err();
     assert!(error.to_string().contains("not allowed"));
+}
+
+#[test]
+fn patch_validation_rejects_parent_directory_escape_even_if_trusted_input_exists() {
+    let request = PatchRequest {
+        job_id: "job_escape".into(),
+        changes: vec![PatchChange {
+            path: "../wiki/topics/llm.md".into(),
+            operation: "replace".into(),
+            expected_hash: "sha256:abc".into(),
+            content: "content".into(),
+        }],
+    };
+    let authorization = PatchAuthorization::new(["wiki/topics/llm.md"], [(
+        "wiki/topics/llm.md",
+        "sha256:abc",
+    )]);
+
+    let error = validate_patch_request(&request, &authorization).unwrap_err();
+    assert!(error.to_string().contains("must stay within wiki/"));
+}
+
+#[test]
+fn apply_patch_rejects_hash_mismatch_against_trusted_authorization() {
+    let request = PatchRequest {
+        job_id: "job_hash".into(),
+        changes: vec![PatchChange {
+            path: "wiki/topics/llm.md".into(),
+            operation: "replace".into(),
+            expected_hash: "sha256:attacker".into(),
+            content: "content".into(),
+        }],
+    };
+    let authorization = PatchAuthorization::new(["wiki/topics/llm.md"], [(
+        "wiki/topics/llm.md",
+        "sha256:trusted",
+    )]);
+
+    let error = apply_patch(&request, &authorization).unwrap_err();
+    assert!(error.to_string().contains("hash mismatch"));
 }
 
 #[test]
@@ -56,7 +99,6 @@ fn wiki_read_context_request_and_response_round_trip_through_the_protocol_envelo
 fn wiki_apply_patch_request_and_response_round_trip_through_the_protocol_envelope() {
     let request = PatchRequest {
         job_id: "job_2".into(),
-        allowed_paths: vec!["wiki/topics/llm.md".into()],
         changes: vec![PatchChange {
             path: "wiki/topics/llm.md".into(),
             operation: "replace".into(),
