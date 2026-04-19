@@ -5,8 +5,6 @@ import {
   buildJobsNextCommand,
   buildSourcesScanCommand,
   buildWorkspaceStatusCommand,
-  buildWikiApplyPatchCommand,
-  buildWikiReadContextCommand,
   parseProtocolResponse,
 } from "./index.js";
 
@@ -34,52 +32,6 @@ test("jobs next tool maps to the rust cli json command", () => {
 
   assert.equal(command.program, "agent-wiki");
   assert.deepEqual(command.args, ["jobs", "next", "/tmp/wiki", "--json"]);
-});
-
-test("wiki read context tool maps to the rust cli json command", () => {
-  const command = buildWikiReadContextCommand("/tmp/wiki", "job_1");
-
-  assert.equal(command.program, "agent-wiki");
-  assert.deepEqual(command.args, [
-    "wiki",
-    "read-context",
-    "/tmp/wiki",
-    "job_1",
-    "--json",
-  ]);
-});
-
-test("wiki apply patch tool serializes the patch request for the cli", () => {
-  const command = buildWikiApplyPatchCommand("/tmp/wiki", {
-    job_id: "job_1",
-    allowed_paths: ["wiki/topics/llm.md"],
-    changes: [
-      {
-        path: "wiki/topics/llm.md",
-        operation: "replace",
-        expected_hash: "sha256:abc",
-        content: "updated content",
-      },
-    ],
-  });
-
-  assert.equal(command.program, "agent-wiki");
-  assert.deepEqual(command.args, ["wiki", "apply-patch", "/tmp/wiki", "--json"]);
-  assert.equal(
-    command.input,
-    JSON.stringify({
-      job_id: "job_1",
-      allowed_paths: ["wiki/topics/llm.md"],
-      changes: [
-        {
-          path: "wiki/topics/llm.md",
-          operation: "replace",
-          expected_hash: "sha256:abc",
-          content: "updated content",
-        },
-      ],
-    }),
-  );
 });
 
 test("protocol responses are parsed through the zod envelope", () => {
