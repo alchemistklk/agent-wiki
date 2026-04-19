@@ -2,41 +2,129 @@
 
 `agent-wiki` is a local-first wiki runtime for coding agents.
 
-It keeps a markdown wiki on disk, lets a local daemon manage indexing and jobs,
-and exposes a stable CLI plus a thin MCP adapter so tools like Codex and Claude
-Code can work against the same workspace safely.
+The project is inspired by:
 
-## Goals
+- Andrej Karpathy's "llm-wiki" idea: keep the knowledge base as plain markdown,
+  let the agent maintain it, and make the structure explicit.
+- GUI-first projects such as `llm_wiki`: make the wiki easier to browse,
+  search, and maintain.
 
-- Plain files on disk as the user-visible source of truth
-- Rust core for durability, safety, and local performance
-- CLI as the canonical public interface
-- MCP as an agent-friendly wrapper over the CLI
-- No separate end-user API-key setup for the core product model
+The main difference is the runtime model:
 
-## Architecture
+- `agent-wiki` is built for `Codex`, `Claude Code`, and automation-first local
+  workflows.
+- the source of truth stays on disk as normal files
+- the core runtime is local Rust, not an app that requires separate API-key
+  setup
+- the CLI is the canonical surface, and the MCP adapter is a thin wrapper over
+  that CLI
 
-- [docs/architecture.md](docs/architecture.md) describes the current runtime
-  shape and data flow.
-- Current implemented slice:
-  - `crates/workspace-format`: workspace initialization and path conventions
-  - `crates/core`: protocol types, SQLite state, source scanning, and job
-    retrieval
-  - `crates/cli`: JSON commands for `workspace init/status`, `sources scan`,
-    and `jobs next`
-- Present in the repo but not yet feature-complete:
-  - `crates/daemon`: crate and tests for refresh/watch behavior, but not a full
-    end-user daemon workflow
-  - `packages/mcp-adapter`: command-building and protocol-parsing helpers; not
-    full CLI/runtime parity across the planned adapter surface
+## What It Is
 
-## Status
+`agent-wiki` keeps a markdown wiki on disk, tracks source files, creates ingest
+jobs, and exposes a stable local interface so an agent can:
 
-This repository is in the first vertical-slice implementation stage.
+- initialize a workspace
+- scan new source files
+- inspect pending jobs
+- validate wiki patch requests against a Rust-owned boundary
 
-See [docs/superpowers/specs/2026-04-18-agent-wiki-design.md](docs/superpowers/specs/2026-04-18-agent-wiki-design.md) for the current design.
+The goal is to give agents a durable local knowledge workspace instead of a
+one-off prompt context.
 
-## Contributor Quickstart
+## How To Use
+
+### 1. Initialize a workspace
+
+```bash
+cargo run -p agent-wiki-cli -- workspace init /tmp/agent-wiki-demo --json
+```
+
+This creates a local workspace with:
+
+- `sources/inbox`
+- `sources/processed`
+- `wiki`
+- `reviews`
+- `state`
+- `config`
+
+### 2. Add source material
+
+```bash
+printf '# Hello\n' > /tmp/agent-wiki-demo/sources/inbox/hello.md
+```
+
+### 3. Scan sources and enqueue work
+
+```bash
+cargo run -p agent-wiki-cli -- sources scan /tmp/agent-wiki-demo --json
+```
+
+This scans the inbox, fingerprints sources, and creates ingest jobs in the
+local SQLite state.
+
+### 4. Inspect the next pending job
+
+```bash
+cargo run -p agent-wiki-cli -- jobs next /tmp/agent-wiki-demo --json
+```
+
+### 5. Run the daemon refresh loop
+
+One-shot refresh:
+
+```bash
+cd /tmp/agent-wiki-demo
+cargo run -p agent-wiki-daemon -- --once
+```
+
+The repo also contains a live watch-loop path that refreshes after source
+changes.
+
+## Current Implemented Slice
+
+- `crates/workspace-format`
+  - workspace initialization
+  - path layout
+- `crates/core`
+  - protocol types
+  - SQLite state bootstrap
+  - source scanning
+  - job retrieval
+  - wiki patch validation boundary
+- `crates/cli`
+  - `workspace init`
+  - `workspace status`
+  - `sources scan`
+  - `jobs next`
+- `crates/daemon`
+  - `--once` refresh
+  - watch-loop refresh behavior
+- `packages/mcp-adapter`
+  - thin command builders for the currently supported CLI surface
+
+## Current Limits
+
+This is still a first vertical slice, not a finished end-user product.
+
+What exists now:
+
+- local workspace bootstrap
+- CLI-based source scan/job flow
+- daemon refresh loop
+- Rust-owned patch authorization boundary
+- MCP adapter helpers for the implemented CLI commands
+
+What is not finished:
+
+- full `wiki` CLI command surface
+- full adapter/runtime parity for every planned operation
+- polished contributor/deployment workflow
+
+## Development
+
+### Quickstart
 
 ```bash
 cargo test
@@ -44,19 +132,26 @@ pnpm install
 pnpm --filter @agent-wiki/mcp-adapter build
 ```
 
-## Current Smoke Check
+### Smoke check
 
 ```bash
 cargo run -p agent-wiki-cli -- workspace init /tmp/agent-wiki-demo --json
-touch /tmp/agent-wiki-demo/sources/inbox/hello.md
+printf '# Hello\n' > /tmp/agent-wiki-demo/sources/inbox/hello.md
 cargo run -p agent-wiki-cli -- sources scan /tmp/agent-wiki-demo --json
 cargo run -p agent-wiki-cli -- jobs next /tmp/agent-wiki-demo --json
 pnpm --filter @agent-wiki/mcp-adapter test
 ```
 
-This checks the currently implemented Rust CLI flow and then runs the adapter
-package test suite.
+This smoke flow validates the currently implemented Rust CLI runtime and then
+runs the adapter package tests.
 
-The adapter test is narrower than full end-to-end parity: it verifies command
-construction and protocol-envelope parsing, not that every planned adapter
-command is implemented by the current Rust CLI.
+The adapter test is narrower than full end-to-end runtime parity: it validates
+command construction and protocol-envelope parsing for the currently supported
+CLI surface.
+
+## Architecture
+
+See:
+
+- [docs/architecture.md](docs/architecture.md)
+- [docs/superpowers/specs/2026-04-18-agent-wiki-design.md](docs/superpowers/specs/2026-04-18-agent-wiki-design.md)
