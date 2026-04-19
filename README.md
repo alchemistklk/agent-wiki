@@ -14,8 +14,10 @@ Code can work against the same workspace safely.
 - MCP as an agent-friendly wrapper over the CLI
 - No separate end-user API-key setup for the core product model
 
-## Planned Architecture
+## Architecture
 
+- [docs/architecture.md](docs/architecture.md) describes the current runtime
+  shape and data flow.
 - `crates/core`: workspace rules, job model, patch validation, indexing logic
 - `crates/daemon`: background queue runner and file watching
 - `crates/cli`: canonical command surface
@@ -24,14 +26,27 @@ Code can work against the same workspace safely.
 
 ## Status
 
-This repository is in the design and planning stage.
+This repository is in the first vertical-slice implementation stage.
 
 See [docs/superpowers/specs/2026-04-18-agent-wiki-design.md](docs/superpowers/specs/2026-04-18-agent-wiki-design.md) for the current design.
 
-## Development Bootstrap
+## Contributor Quickstart
 
 ```bash
 cargo test
 pnpm install
-pnpm build:mcp
+pnpm --filter @agent-wiki/mcp-adapter build
 ```
+
+## First End-to-End Smoke Test
+
+```bash
+cargo run -p agent-wiki-cli -- workspace init /tmp/agent-wiki-demo --json
+touch /tmp/agent-wiki-demo/sources/inbox/hello.md
+cargo run -p agent-wiki-cli -- sources scan /tmp/agent-wiki-demo --json
+cargo run -p agent-wiki-cli -- jobs next /tmp/agent-wiki-demo --json
+pnpm --filter @agent-wiki/mcp-adapter test
+```
+
+The current adapter package is still a thin bootstrap layer, so keep the smoke
+flow conservative if the Task 7 mapping has not landed yet.
