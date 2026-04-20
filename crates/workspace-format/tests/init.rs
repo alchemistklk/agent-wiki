@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
-use workspace_format::{initialize_workspace, WorkspacePaths};
+use workspace_format::{WorkspacePaths, initialize_workspace};
 
 fn unique_temp_dir() -> PathBuf {
     let mut dir = std::env::temp_dir();
