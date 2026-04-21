@@ -54,7 +54,10 @@ impl ProtocolRequest {
         Self::with_payload("wiki.read_context", workspace, request)
     }
 
-    pub fn wiki_apply_patch(workspace: impl Into<String>, request: crate::wiki::PatchRequest) -> Self {
+    pub fn wiki_apply_patch(
+        workspace: impl Into<String>,
+        request: crate::wiki::PatchRequest,
+    ) -> Self {
         Self::with_payload("wiki.apply_patch", workspace, request)
     }
 }

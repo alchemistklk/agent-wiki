@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent Wiki Evaluation Score Record",
+  "type": "object",
+  "required": [
+    "question_id",
+    "system",
+    "accuracy_score",
+    "required_facts_present",
+    "required_facts_total",
+    "stale_answer",
+    "hallucinated_detail_count",
+    "source_correctness",
+    "user_correction_needed"
+  ],
+  "properties": {
+    "question_id": { "type": "string", "minLength": 1 },
+    "system": { "type": "string", "minLength": 1 },
+    "accuracy_score": { "type": "integer", "minimum": 0, "maximum": 5 },
+    "required_facts_present": { "type": "integer", "minimum": 0 },
+    "required_facts_total": { "type": "integer", "minimum": 1 },
+    "stale_answer": { "type": "boolean" },
+    "hallucinated_detail_count": { "type": "integer", "minimum": 0 },
+    "source_correctness": { "type": "number", "minimum": 0, "maximum": 1 },
+    "user_correction_needed": { "type": "boolean" },
+    "reviewer_notes": { "type": "string" }
+  },
+  "additionalProperties": false
+}

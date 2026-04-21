@@ -1,0 +1,2 @@
+{"question_id":"q001","system":"prompt_only","answer":"","latency_ms":0,"context_files":0,"context_bytes":0,"raw_context":[]}
+{"question_id":"q001","system":"agent_wiki","answer":"","latency_ms":0,"context_files":1,"context_bytes":0,"raw_context":["docs/architecture.md"]}

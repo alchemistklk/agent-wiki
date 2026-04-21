@@ -23,7 +23,7 @@ pub fn refresh_workspace(root: impl AsRef<Path>) -> anyhow::Result<SourceScanSum
     let paths = WorkspacePaths::new(root);
     ensure!(
         paths.sources_inbox.is_dir(),
-        "workspace is not initialized: missing sources/inbox"
+        "workspace is not initialized: missing .agent-wiki/sources/inbox"
     );
     fs::create_dir_all(&paths.state_root)?;
     let mut db = Database::open(paths.state_root.join("jobs.db"))?;

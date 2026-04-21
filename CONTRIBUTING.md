@@ -36,7 +36,7 @@ The current smoke flow for the implemented runtime slice is:
 
 ```bash
 cargo run -p agent-wiki-cli -- workspace init /tmp/agent-wiki-demo --json
-touch /tmp/agent-wiki-demo/sources/inbox/hello.md
+touch /tmp/agent-wiki-demo/.agent-wiki/sources/inbox/hello.md
 cargo run -p agent-wiki-cli -- sources scan /tmp/agent-wiki-demo --json
 cargo run -p agent-wiki-cli -- jobs next /tmp/agent-wiki-demo --json
 pnpm --filter @agent-wiki/mcp-adapter test

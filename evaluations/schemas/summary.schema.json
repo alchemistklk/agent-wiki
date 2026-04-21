@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent Wiki Evaluation Summary",
+  "type": "object",
+  "required": [
+    "version",
+    "run_id",
+    "question_count",
+    "publication_status",
+    "systems"
+  ],
+  "properties": {
+    "version": { "const": "v1" },
+    "run_id": { "type": "string", "minLength": 1 },
+    "question_count": { "type": "integer", "minimum": 1 },
+    "publication_status": { "enum": ["fixture", "draft", "reviewed", "published"] },
+    "systems": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "average_accuracy_score",
+          "required_fact_recall",
+          "stale_answer_rate",
+          "hallucinated_detail_rate",
+          "source_correctness",
+          "average_first_answer_latency_ms",
+          "average_repeated_answer_latency_ms",
+          "average_context_bytes"
+        ],
+        "properties": {
+          "average_accuracy_score": { "type": ["number", "string"] },
+          "required_fact_recall": { "type": ["number", "string"] },
+          "stale_answer_rate": { "type": ["number", "string"] },
+          "hallucinated_detail_rate": { "type": ["number", "string"] },
+          "source_correctness": { "type": ["number", "string"] },
+          "average_first_answer_latency_ms": { "type": ["number", "string"] },
+          "average_repeated_answer_latency_ms": { "type": ["number", "string"] },
+          "average_context_bytes": { "type": ["number", "string"] }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

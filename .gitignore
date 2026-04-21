@@ -3,6 +3,7 @@
 /.DS_Store
 /dist/
 /coverage/
+.worktrees/
 *.log
 **/node_modules/
 **/dist/
