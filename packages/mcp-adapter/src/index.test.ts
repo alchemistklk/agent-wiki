@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   buildJobsNextCommand,
   buildSourcesScanCommand,
+  buildSyncCheckpointCommand,
   buildSyncStatusCommand,
   buildWorkspaceStatusCommand,
   parseProtocolResponse,
@@ -40,6 +41,18 @@ test("sync status tool maps to the rust cli json command", () => {
 
   assert.equal(command.program, "agent-wiki");
   assert.deepEqual(command.args, ["sync", "status", "/tmp/wiki", "--json"]);
+});
+
+test("sync checkpoint tool maps to the rust cli json command", () => {
+  const command = buildSyncCheckpointCommand("/tmp/wiki");
+
+  assert.equal(command.program, "agent-wiki");
+  assert.deepEqual(command.args, [
+    "sync",
+    "checkpoint",
+    "/tmp/wiki",
+    "--json",
+  ]);
 });
 
 test("protocol responses are parsed through the zod envelope", () => {

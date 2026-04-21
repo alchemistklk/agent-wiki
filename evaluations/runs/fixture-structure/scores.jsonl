@@ -1,0 +1,2 @@
+{"question_id":"q001","system":"prompt_only","accuracy_score":0,"required_facts_present":0,"required_facts_total":2,"stale_answer":false,"hallucinated_detail_count":0,"source_correctness":0,"user_correction_needed":true,"reviewer_notes":"Fixture score only; not benchmark evidence."}
+{"question_id":"q001","system":"agent_wiki","accuracy_score":0,"required_facts_present":0,"required_facts_total":2,"stale_answer":false,"hallucinated_detail_count":0,"source_correctness":0,"user_correction_needed":true,"reviewer_notes":"Fixture score only; not benchmark evidence."}

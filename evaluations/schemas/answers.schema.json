@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent Wiki Evaluation Answer Record",
+  "type": "object",
+  "required": [
+    "question_id",
+    "system",
+    "answer",
+    "latency_ms",
+    "context_files",
+    "context_bytes"
+  ],
+  "properties": {
+    "question_id": { "type": "string", "minLength": 1 },
+    "system": { "type": "string", "minLength": 1 },
+    "answer": { "type": "string" },
+    "latency_ms": { "type": "number", "minimum": 0 },
+    "context_files": { "type": "integer", "minimum": 0 },
+    "context_bytes": { "type": "integer", "minimum": 0 },
+    "raw_context": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "additionalProperties": false
+}

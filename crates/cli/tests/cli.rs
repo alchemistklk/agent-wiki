@@ -121,6 +121,35 @@ fn sync_status_accepts_workspace_root_path() {
 }
 
 #[test]
+fn sync_checkpoint_writes_checkpoint_and_reports_summary() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("sample");
+
+    let init = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
+    assert!(init.status.success());
+    fs::write(root.join("README.md"), "# Sample\n").unwrap();
+
+    let checkpoint = run_cli(&["sync", "checkpoint", root.to_str().unwrap(), "--json"]);
+
+    assert!(checkpoint.status.success());
+    let json = parse_json(&checkpoint.stdout);
+    assert!(json["ok"].as_bool().unwrap());
+    assert_eq!(
+        json["data"]["sync"]["checkpoint_path"].as_str(),
+        Some(
+            root.join(".agent-wiki/state/sync-checkpoint.json")
+                .to_string_lossy()
+                .as_ref()
+        )
+    );
+    assert!(json["data"]["sync"]["tracked_files"].as_u64().unwrap() > 0);
+
+    let status = run_cli(&["sync", "status", root.to_str().unwrap(), "--json"]);
+    let status_json = parse_json(&status.stdout);
+    assert_eq!(status_json["data"]["sync"]["needs_sync"], false);
+}
+
+#[test]
 fn sources_scan_indexes_new_files_and_creates_jobs() {
     let temp = tempdir().unwrap();
     let root = temp.path().join("sample");

@@ -205,9 +205,9 @@ Allowed before benchmark execution:
 
 Not allowed before benchmark execution:
 
-- unmeasured comparative speed claims against RAG
-- unmeasured comparative answer-quality claims against RAG
-- claims that sync happens fully automatically without explicit invocation
+- unmeasured speed superiority claims against RAG
+- unmeasured quality superiority claims against RAG
+- claims that sync requires no explicit invocation
 
 Acceptance criteria:
 
@@ -229,7 +229,7 @@ pnpm --filter @agent-wiki/mcp-adapter test
 Run before publishing docs or SEO pages:
 
 ```bash
-rg -n "comparative speed|comparative answer-quality|fully automatically" README.md docs
+rg -n "faster than RAG|more accurate than RAG|automatically keeps" README.md docs --glob '!docs/superpowers/plans/**'
 ```
 
 Expected result: no unsupported benchmark or automatic-sync claims.

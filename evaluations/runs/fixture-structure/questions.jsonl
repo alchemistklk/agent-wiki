@@ -1,0 +1,1 @@
+{"id":"q001","domain":"product","type":"decision_recall","question":"What is the current Agent Wiki client model?","expected_facts":["Agent Wiki is agent-agnostic","Clients should wrap the same CLI/MCP contract"],"required_sources":["docs/architecture.md"],"stale_answer_patterns":["only for coding agents"],"difficulty":"easy","repeated_question_candidate":true}

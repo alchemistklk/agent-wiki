@@ -1,0 +1,28 @@
+{
+  "version": "v1",
+  "run_id": "fixture-structure",
+  "question_count": 1,
+  "publication_status": "fixture",
+  "systems": {
+    "prompt_only": {
+      "average_accuracy_score": "not_measured",
+      "required_fact_recall": "not_measured",
+      "stale_answer_rate": "not_measured",
+      "hallucinated_detail_rate": "not_measured",
+      "source_correctness": "not_measured",
+      "average_first_answer_latency_ms": "not_measured",
+      "average_repeated_answer_latency_ms": "not_measured",
+      "average_context_bytes": "not_measured"
+    },
+    "agent_wiki": {
+      "average_accuracy_score": "not_measured",
+      "required_fact_recall": "not_measured",
+      "stale_answer_rate": "not_measured",
+      "hallucinated_detail_rate": "not_measured",
+      "source_correctness": "not_measured",
+      "average_first_answer_latency_ms": "not_measured",
+      "average_repeated_answer_latency_ms": "not_measured",
+      "average_context_bytes": "not_measured"
+    }
+  }
+}

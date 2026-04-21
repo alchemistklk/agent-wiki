@@ -4,6 +4,7 @@
   "packageManager": "pnpm@10.0.0",
   "scripts": {
     "build:mcp": "pnpm --filter @agent-wiki/mcp-adapter build",
-    "test:mcp": "pnpm --filter @agent-wiki/mcp-adapter test"
+    "test:mcp": "pnpm --filter @agent-wiki/mcp-adapter test",
+    "validate:evaluation": "node scripts/validate-evaluation-run.mjs evaluations/runs/fixture-structure"
   }
 }

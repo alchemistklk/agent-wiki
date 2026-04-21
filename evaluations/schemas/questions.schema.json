@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent Wiki Evaluation Question Record",
+  "type": "object",
+  "required": [
+    "id",
+    "domain",
+    "type",
+    "question",
+    "expected_facts",
+    "required_sources",
+    "difficulty",
+    "repeated_question_candidate"
+  ],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "domain": { "type": "string", "minLength": 1 },
+    "type": {
+      "enum": [
+        "fact_recall",
+        "decision_recall",
+        "tradeoff_explanation",
+        "current_status",
+        "repeated_support",
+        "cross_source_synthesis",
+        "trap"
+      ]
+    },
+    "question": { "type": "string", "minLength": 1 },
+    "expected_facts": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 1
+    },
+    "required_sources": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 1
+    },
+    "stale_answer_patterns": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "difficulty": { "enum": ["easy", "medium", "hard"] },
+    "repeated_question_candidate": { "type": "boolean" }
+  },
+  "additionalProperties": false
+}

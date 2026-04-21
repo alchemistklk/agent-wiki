@@ -8,6 +8,8 @@ Before ending any substantial task, run `agent-wiki sync status` for this projec
 If sync is required, inspect all project changes since the previous checkpoint
 and update `.agent-wiki/wiki` with durable facts from this session: decisions,
 implemented changes, architecture notes, open questions, and next steps.
+After consolidation, run `agent-wiki sync checkpoint` so the next status check
+compares against the new source-of-truth state.
 
 Do not only summarize the chat. Consolidate the necessary progress into the
 designed wiki structure so `.agent-wiki/wiki` remains the source of truth.

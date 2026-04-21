@@ -8,6 +8,9 @@ files, Rust owns the workspace and state rules, and each agent client should
 connect through a small skill, adapter, or CLI wrapper instead of getting its
 own runtime.
 
+See [universal-agent-wiki-skill.md](universal-agent-wiki-skill.md) for the
+client-neutral workflow that agent-specific skills should implement.
+
 ## Data Flow
 
 1. Workspace files live on disk under a standard `.agent-wiki` directory
@@ -31,6 +34,8 @@ own runtime.
 - `sync status` is an explicit, read-only checkpoint check. A user or agent
   invokes it before ending substantial work to decide whether durable wiki
   consolidation is needed.
+- `sync checkpoint` writes the current project snapshot after consolidation so
+  future status checks compare against the new source-of-truth state.
 - The CLI is the canonical entry point for humans and automation.
 - The MCP adapter should stay thin and defer all real workspace logic to Rust.
 - Multi-project watching should be handled by a future local supervisor. See
@@ -73,6 +78,6 @@ the project has changed since the last checkpoint and returns instructions for
 the user or agent to consolidate durable facts into `.agent-wiki/wiki`.
 
 This supports the SEO-facing "seamless sync" direction as a callable workflow:
-the check is explicit, scriptable, and usable by agents. The later product step
-is to add semantic capture/checkpoint commands that can update checkpoints after
-the human- or agent-reviewed consolidation has happened.
+the check and checkpoint steps are explicit, scriptable, and usable by agents.
+The later product step is to add semantic capture commands that can propose or
+apply reviewed wiki consolidation.

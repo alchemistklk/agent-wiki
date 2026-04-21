@@ -82,14 +82,16 @@ cargo run -p agent-wiki-cli -- jobs next /tmp/agent-wiki-demo --json
 
 ```bash
 cargo run -p agent-wiki-cli -- sync status /tmp/agent-wiki-demo --json
+cargo run -p agent-wiki-cli -- sync checkpoint /tmp/agent-wiki-demo --json
 ```
 
 This read-only command compares project files with
 `.agent-wiki/state/sync-checkpoint.json` and reports whether the user or agent
 should inspect project changes and update durable wiki notes. In this phase,
 "seamless sync" means an explicit, callable checkpoint workflow that fits agent
-sessions and local automation; full semantic capture/consolidation is still
-future work.
+sessions and local automation. After the wiki has been consolidated,
+`sync checkpoint` records the new file snapshot. Full semantic
+capture/consolidation is still future work.
 
 ### 6. Run the daemon refresh loop
 
@@ -121,12 +123,13 @@ changes.
   - `sources scan`
   - `jobs next`
   - `sync status`
+  - `sync checkpoint`
 - `crates/daemon`
   - `--once` refresh
   - watch-loop refresh behavior
 - `packages/mcp-adapter`
   - thin command builders for the currently supported CLI surface, including
-    sync status
+    sync status and checkpoint
 
 ## Current Limits
 
@@ -137,6 +140,7 @@ What exists now:
 - local workspace bootstrap
 - CLI-based source scan/job flow
 - read-only sync checkpoint status
+- explicit sync checkpoint creation
 - daemon refresh loop
 - Rust-owned patch authorization boundary
 - MCP adapter helpers for the implemented CLI commands
@@ -170,6 +174,7 @@ printf '# Hello\n' > /tmp/agent-wiki-demo/.agent-wiki/sources/inbox/hello.md
 cargo run -p agent-wiki-cli -- sources scan /tmp/agent-wiki-demo --json
 cargo run -p agent-wiki-cli -- jobs next /tmp/agent-wiki-demo --json
 cargo run -p agent-wiki-cli -- sync status /tmp/agent-wiki-demo --json
+cargo run -p agent-wiki-cli -- sync checkpoint /tmp/agent-wiki-demo --json
 pnpm --filter @agent-wiki/mcp-adapter test
 ```
 
@@ -187,4 +192,5 @@ See:
 - [docs/architecture.md](docs/architecture.md)
 - [docs/evaluation.md](docs/evaluation.md)
 - [docs/supervisor.md](docs/supervisor.md)
+- [docs/universal-agent-wiki-skill.md](docs/universal-agent-wiki-skill.md)
 - [docs/superpowers/specs/2026-04-18-agent-wiki-design.md](docs/superpowers/specs/2026-04-18-agent-wiki-design.md)

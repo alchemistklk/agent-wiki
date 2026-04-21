@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent Wiki Evaluation Manifest",
+  "type": "object",
+  "required": [
+    "version",
+    "run_id",
+    "status",
+    "created_at",
+    "systems",
+    "notes"
+  ],
+  "properties": {
+    "version": { "const": "v1" },
+    "run_id": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["fixture", "draft", "reviewed", "published"] },
+    "created_at": { "type": "string", "minLength": 1 },
+    "systems": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 1
+    },
+    "notes": { "type": "string" }
+  },
+  "additionalProperties": false
+}

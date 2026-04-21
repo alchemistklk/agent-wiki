@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::time::UNIX_EPOCH;
 
-use agent_wiki_core::sync::{SyncCheckpoint, SyncFileSnapshot, sync_status};
+use agent_wiki_core::sync::{SyncCheckpoint, SyncFileSnapshot, sync_checkpoint, sync_status};
 use tempfile::tempdir;
 use workspace_format::WorkspacePaths;
 
@@ -96,5 +96,27 @@ fn ignored_folders_do_not_appear_in_changed_files() {
     let status = sync_status(&root).unwrap();
 
     assert!(!status.needs_sync);
+    assert!(status.changed_files.is_empty());
+}
+
+#[test]
+fn sync_checkpoint_writes_current_snapshot_and_clears_status() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("sample");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("README.md"), "# Sample\n").unwrap();
+    fs::create_dir_all(root.join("target")).unwrap();
+    fs::write(root.join("target/output"), "ignored").unwrap();
+
+    let checkpoint = sync_checkpoint(&root).unwrap();
+
+    assert_eq!(checkpoint.version, "v1");
+    assert_eq!(checkpoint.tracked_files, 1);
+    assert_eq!(checkpoint.ignored_directories, vec!["target"]);
+    assert!(checkpoint.checkpoint_path.is_file());
+
+    let status = sync_status(&root).unwrap();
+    assert!(!status.needs_sync);
+    assert_eq!(status.reason, "unchanged");
     assert!(status.changed_files.is_empty());
 }

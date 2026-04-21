@@ -1,0 +1,1 @@
+{"id":"c001","path":"docs/architecture.md","domain":"product","source_type":"architecture_doc","truth_status":"consolidated_truth","known_final_decision":"Agent Wiki is agent-agnostic; clients wrap the CLI/MCP contract.","known_stale_claims":["Agent Wiki is only for coding agents."]}

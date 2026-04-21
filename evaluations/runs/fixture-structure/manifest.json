@@ -1,0 +1,8 @@
+{
+  "version": "v1",
+  "run_id": "fixture-structure",
+  "status": "fixture",
+  "created_at": "2026-04-21T00:00:00Z",
+  "systems": ["prompt_only", "agent_wiki"],
+  "notes": "Fixture run for validating evaluation file structure only. Do not publish as benchmark evidence."
+}

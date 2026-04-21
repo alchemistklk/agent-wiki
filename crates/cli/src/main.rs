@@ -77,6 +77,11 @@ enum SyncCommands {
         #[arg(long)]
         json: bool,
     },
+    Checkpoint {
+        path: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 fn main() {
@@ -138,6 +143,10 @@ fn run(cli: Cli, request_id: &str) -> Result<()> {
             SyncCommands::Status { path, json } => {
                 let _ = json;
                 sync_status(request_id, &path)?
+            }
+            SyncCommands::Checkpoint { path, json } => {
+                let _ = json;
+                sync_checkpoint(request_id, &path)?
             }
         },
     };
@@ -247,6 +256,27 @@ fn sync_status(request_id: &str, root: impl AsRef<Path>) -> Result<Value> {
                 "checkpoint_path": status.checkpoint_path,
                 "changed_files": status.changed_files,
                 "instructions": status.instructions,
+            }
+        }),
+    ))
+}
+
+fn sync_checkpoint(request_id: &str, root: impl AsRef<Path>) -> Result<Value> {
+    let paths = WorkspacePaths::new(&root);
+    let checkpoint = sync::sync_checkpoint(root)?;
+
+    Ok(success_envelope(
+        request_id,
+        json!({
+            "workspace": {
+                "root": paths.root,
+            },
+            "sync": {
+                "version": checkpoint.version,
+                "checkpoint_path": checkpoint.checkpoint_path,
+                "synced_at": checkpoint.synced_at,
+                "tracked_files": checkpoint.tracked_files,
+                "ignored_directories": checkpoint.ignored_directories,
             }
         }),
     ))

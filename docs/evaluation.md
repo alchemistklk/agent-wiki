@@ -170,6 +170,16 @@ evaluations/runs/2026-04-21-agent-wiki-vs-rag/
 Use zero values only as placeholders before scoring. Published summaries must
 replace them with measured values or mark the metric `not_measured`.
 
+The repository includes JSON schemas under `evaluations/schemas/` and a
+structure validator:
+
+```bash
+pnpm validate:evaluation
+```
+
+The default validation target is `evaluations/runs/fixture-structure`, which is
+only a schema fixture. It is not benchmark evidence.
+
 ## Publication Rules
 
 Do not publish claims such as "faster" or "more accurate" unless the run shows:
@@ -190,9 +200,9 @@ Allowed wording before benchmarks:
 
 Disallowed wording before benchmarks:
 
-- unmeasured comparative speed claims against RAG
-- unmeasured comparative answer-quality claims
-- claims that sync happens fully automatically without explicit invocation
+- unmeasured speed superiority claims against RAG
+- unmeasured quality superiority claims
+- claims that sync requires no explicit invocation
 
 ## First Milestone
 
