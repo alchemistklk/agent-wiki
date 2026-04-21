@@ -1,15 +1,19 @@
 # agent-wiki
 
-Agent Wiki is a local-first working consolidation system for agents that turns
-real work experience into an inspectable source of truth for higher-quality
-answers.
+Agents should not rebuild context from scratch every time.
 
-- Build a local markdown source of truth for agents.
-- Sync real project work through an explicit, inspectable checkpoint workflow.
-- Keep knowledge on disk instead of hiding it inside a hosted memory service.
-- Use CLI for local control and MCP as the agent-native adapter direction.
-- Evaluate answer quality against prompt-only, RAG, wiki reference, and hybrid
-  approaches before publishing benchmark claims.
+Agent Wiki turns real work experience into a local source of truth, so agents
+can answer from decisions, lessons, fixes, and context instead of relying only
+on vector match, truncated context, or stale chat memory.
+
+![RAG vs Agent Wiki](docs/assets/rag-vs-agent-wiki.png)
+
+- Local-first: knowledge stays as inspectable files on disk
+- AI-native: MCP for agents, CLI for humans and automation
+- Built for accuracy: preserve decisions, not just retrieve chunks
+- Built for speed: reduce repeated retrieval and context reconstruction
+- Evaluation-first: compare against prompt-only, RAG, wiki reference, and hybrid
+  approaches
 
 ## What Agent Wiki Is
 
