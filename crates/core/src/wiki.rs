@@ -65,7 +65,10 @@ pub struct ApplyPatchResponse {
     pub validated: bool,
 }
 
-pub fn validate_patch_request(request: &PatchRequest, authorization: &PatchAuthorization) -> Result<()> {
+pub fn validate_patch_request(
+    request: &PatchRequest,
+    authorization: &PatchAuthorization,
+) -> Result<()> {
     for change in &request.changes {
         let normalized_path = normalize_wiki_path(&change.path)?;
         ensure!(
@@ -75,13 +78,16 @@ pub fn validate_patch_request(request: &PatchRequest, authorization: &PatchAutho
             request.job_id
         );
 
-        let trusted_hash = authorization.expected_hashes.get(&normalized_path).ok_or_else(|| {
-            anyhow!(
-                "missing trusted expected hash for path {} in job {}",
-                normalized_path,
-                request.job_id
-            )
-        })?;
+        let trusted_hash = authorization
+            .expected_hashes
+            .get(&normalized_path)
+            .ok_or_else(|| {
+                anyhow!(
+                    "missing trusted expected hash for path {} in job {}",
+                    normalized_path,
+                    request.job_id
+                )
+            })?;
 
         ensure!(
             trusted_hash == &change.expected_hash,
@@ -111,13 +117,19 @@ fn normalize_wiki_path(path: &str) -> Result<String> {
     for component in Path::new(path).components() {
         match component {
             Component::Normal(segment) => components.push(segment.to_string_lossy().into_owned()),
-            Component::CurDir | Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+            Component::CurDir
+            | Component::ParentDir
+            | Component::RootDir
+            | Component::Prefix(_) => {
                 return Err(anyhow!("patch path {path} must stay within wiki/"));
             }
         }
     }
 
-    ensure!(!components.is_empty(), "patch path {path} must stay within wiki/");
+    ensure!(
+        !components.is_empty(),
+        "patch path {path} must stay within wiki/"
+    );
     ensure!(
         components.first().is_some_and(|segment| segment == "wiki"),
         "patch path {path} must stay within wiki/"

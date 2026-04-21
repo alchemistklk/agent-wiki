@@ -3,18 +3,19 @@ use std::fs;
 use agent_wiki_core::{db::Database, sources};
 use rusqlite::params;
 use tempfile::tempdir;
-use workspace_format::initialize_workspace;
+use workspace_format::{WorkspacePaths, initialize_workspace};
 
 #[test]
 fn source_scan_rolls_back_when_job_enqueue_conflicts() {
     let temp = tempdir().unwrap();
     let root = temp.path().join("sample");
     initialize_workspace(&root).unwrap();
+    let paths = WorkspacePaths::new(&root);
 
-    let file_path = root.join("sources/inbox/article.md");
+    let file_path = paths.sources_inbox.join("article.md");
     fs::write(&file_path, "# Hello\n").unwrap();
 
-    let db_path = root.join("state/jobs.db");
+    let db_path = paths.state_root.join("jobs.db");
     let mut db = Database::open(&db_path).unwrap();
     let fingerprint = sources::fingerprint_file(&file_path).unwrap();
     let payload_json = serde_json::json!({
@@ -36,7 +37,7 @@ fn source_scan_rolls_back_when_job_enqueue_conflicts() {
     )
     .unwrap();
 
-    let result = sources::scan_sources(&mut db, &root.join("sources/inbox"));
+    let result = sources::scan_sources(&mut db, &paths.sources_inbox);
     assert!(result.is_err());
     drop(db);
 

@@ -1,6 +1,6 @@
 # agent-wiki
 
-`agent-wiki` is a local-first wiki runtime for coding agents.
+`agent-wiki` is a local-first wiki runtime for agents.
 
 The project is inspired by:
 
@@ -11,8 +11,9 @@ The project is inspired by:
 
 The main difference is the runtime model:
 
-- `agent-wiki` is built for `Codex`, `Claude Code`, and automation-first local
-  workflows.
+- `agent-wiki` is built around an agent-agnostic local runtime. Codex, Claude
+  Code, and other agent clients should use thin skills, adapters, or MCP tools
+  over the same CLI contract.
 - the source of truth stays on disk as normal files
 - the core runtime is local Rust, not an app that requires separate API-key
   setup
@@ -42,17 +43,24 @@ cargo run -p agent-wiki-cli -- workspace init /tmp/agent-wiki-demo --json
 
 This creates a local workspace with:
 
-- `sources/inbox`
-- `sources/processed`
-- `wiki`
-- `reviews`
-- `state`
-- `config`
+- `AGENTS.md`
+- `CLAUDE.md`
+- `.agent-wiki/sources/inbox`
+- `.agent-wiki/sources/processed`
+- `.agent-wiki/wiki`
+- `.agent-wiki/reviews`
+- `.agent-wiki/state`
+- `.agent-wiki/config`
+
+The root `AGENTS.md` and `CLAUDE.md` files contain the collaboration reminder:
+before ending substantial work, the user or agent should actively invoke
+`agent-wiki sync status` and consolidate durable session facts into
+`.agent-wiki/wiki` when sync is required.
 
 ### 2. Add source material
 
 ```bash
-printf '# Hello\n' > /tmp/agent-wiki-demo/sources/inbox/hello.md
+printf '# Hello\n' > /tmp/agent-wiki-demo/.agent-wiki/sources/inbox/hello.md
 ```
 
 ### 3. Scan sources and enqueue work
@@ -70,7 +78,20 @@ local SQLite state.
 cargo run -p agent-wiki-cli -- jobs next /tmp/agent-wiki-demo --json
 ```
 
-### 5. Run the daemon refresh loop
+### 5. Check whether the wiki needs sync
+
+```bash
+cargo run -p agent-wiki-cli -- sync status /tmp/agent-wiki-demo --json
+```
+
+This read-only command compares project files with
+`.agent-wiki/state/sync-checkpoint.json` and reports whether the user or agent
+should inspect project changes and update durable wiki notes. In this phase,
+"seamless sync" means an explicit, callable checkpoint workflow that fits agent
+sessions and local automation; full semantic capture/consolidation is still
+future work.
+
+### 6. Run the daemon refresh loop
 
 One-shot refresh:
 
@@ -92,17 +113,20 @@ changes.
   - SQLite state bootstrap
   - source scanning
   - job retrieval
+  - sync checkpoint status
   - wiki patch validation boundary
 - `crates/cli`
   - `workspace init`
   - `workspace status`
   - `sources scan`
   - `jobs next`
+  - `sync status`
 - `crates/daemon`
   - `--once` refresh
   - watch-loop refresh behavior
 - `packages/mcp-adapter`
-  - thin command builders for the currently supported CLI surface
+  - thin command builders for the currently supported CLI surface, including
+    sync status
 
 ## Current Limits
 
@@ -112,13 +136,19 @@ What exists now:
 
 - local workspace bootstrap
 - CLI-based source scan/job flow
+- read-only sync checkpoint status
 - daemon refresh loop
 - Rust-owned patch authorization boundary
 - MCP adapter helpers for the implemented CLI commands
+- an agent-agnostic runtime contract that agent-specific skills and adapters
+  can wrap
 
 What is not finished:
 
+- full semantic sync capture/consolidation
+- universal skill packaging for non-Codex/non-Claude agent clients
 - full `wiki` CLI command surface
+- multi-project supervisor commands
 - full adapter/runtime parity for every planned operation
 - polished contributor/deployment workflow
 
@@ -136,9 +166,10 @@ pnpm --filter @agent-wiki/mcp-adapter build
 
 ```bash
 cargo run -p agent-wiki-cli -- workspace init /tmp/agent-wiki-demo --json
-printf '# Hello\n' > /tmp/agent-wiki-demo/sources/inbox/hello.md
+printf '# Hello\n' > /tmp/agent-wiki-demo/.agent-wiki/sources/inbox/hello.md
 cargo run -p agent-wiki-cli -- sources scan /tmp/agent-wiki-demo --json
 cargo run -p agent-wiki-cli -- jobs next /tmp/agent-wiki-demo --json
+cargo run -p agent-wiki-cli -- sync status /tmp/agent-wiki-demo --json
 pnpm --filter @agent-wiki/mcp-adapter test
 ```
 
@@ -154,4 +185,6 @@ CLI surface.
 See:
 
 - [docs/architecture.md](docs/architecture.md)
+- [docs/evaluation.md](docs/evaluation.md)
+- [docs/supervisor.md](docs/supervisor.md)
 - [docs/superpowers/specs/2026-04-18-agent-wiki-design.md](docs/superpowers/specs/2026-04-18-agent-wiki-design.md)

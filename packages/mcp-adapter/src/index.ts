@@ -35,3 +35,8 @@ export function buildJobsNextCommand(workspace: string): CliCommand {
   const request = WorkspaceToolRequestSchema.parse({ workspace });
   return buildCommand(["jobs", "next", request.workspace, "--json"]);
 }
+
+export function buildSyncStatusCommand(workspace: string): CliCommand {
+  const request = WorkspaceToolRequestSchema.parse({ workspace });
+  return buildCommand(["sync", "status", request.workspace, "--json"]);
+}

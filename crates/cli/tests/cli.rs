@@ -21,6 +21,7 @@ fn parse_json(stdout: &[u8]) -> Value {
 fn workspace_init_creates_the_workspace() {
     let temp = tempdir().unwrap();
     let root = temp.path().join("sample");
+    let workspace_root = root.join(".agent-wiki");
 
     let output = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
 
@@ -32,11 +33,11 @@ fn workspace_init_creates_the_workspace() {
     assert!(json["error"].is_null());
     assert_eq!(
         json["data"]["workspace"]["root"].as_str(),
-        Some(root.to_string_lossy().as_ref())
+        Some(workspace_root.to_string_lossy().as_ref())
     );
-    assert!(root.join("sources/inbox").is_dir());
-    assert!(root.join("state").is_dir());
-    assert!(root.join("config/workspace.yaml").is_file());
+    assert!(workspace_root.join("sources/inbox").is_dir());
+    assert!(workspace_root.join("state").is_dir());
+    assert!(workspace_root.join("config/workspace.yaml").is_file());
 }
 
 #[test]
@@ -59,6 +60,67 @@ fn workspace_status_reports_directory_and_count_information() {
 }
 
 #[test]
+fn sync_status_without_checkpoint_reports_missing_checkpoint() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("sample");
+
+    let init = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
+    assert!(init.status.success());
+
+    let output = run_cli(&["sync", "status", root.to_str().unwrap(), "--json"]);
+
+    assert!(output.status.success());
+    let json = parse_json(&output.stdout);
+    assert!(json["ok"].as_bool().unwrap());
+    assert_eq!(json["data"]["sync"]["needs_sync"], true);
+    assert_eq!(json["data"]["sync"]["reason"], "missing_checkpoint");
+    assert_eq!(json["data"]["sync"]["checkpoint_exists"], false);
+    assert_eq!(
+        json["data"]["sync"]["checkpoint_path"].as_str(),
+        Some(
+            root.join(".agent-wiki/state/sync-checkpoint.json")
+                .to_string_lossy()
+                .as_ref()
+        )
+    );
+    assert!(
+        json["data"]["sync"]["changed_files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|path| path == "AGENTS.md")
+    );
+}
+
+#[test]
+fn sync_status_accepts_workspace_root_path() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("sample");
+    let workspace_root = root.join(".agent-wiki");
+
+    let init = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
+    assert!(init.status.success());
+
+    let output = run_cli(&["sync", "status", workspace_root.to_str().unwrap(), "--json"]);
+
+    assert!(output.status.success());
+    let json = parse_json(&output.stdout);
+    assert!(json["ok"].as_bool().unwrap());
+    assert_eq!(
+        json["data"]["workspace"]["root"].as_str(),
+        Some(workspace_root.to_string_lossy().as_ref())
+    );
+    assert_eq!(
+        json["data"]["sync"]["checkpoint_path"].as_str(),
+        Some(
+            root.join(".agent-wiki/state/sync-checkpoint.json")
+                .to_string_lossy()
+                .as_ref()
+        )
+    );
+}
+
+#[test]
 fn sources_scan_indexes_new_files_and_creates_jobs() {
     let temp = tempdir().unwrap();
     let root = temp.path().join("sample");
@@ -66,7 +128,11 @@ fn sources_scan_indexes_new_files_and_creates_jobs() {
     let init = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
     assert!(init.status.success());
 
-    fs::write(root.join("sources/inbox/article.md"), "# Hello\n").unwrap();
+    fs::write(
+        root.join(".agent-wiki/sources/inbox/article.md"),
+        "# Hello\n",
+    )
+    .unwrap();
 
     let output = run_cli(&["sources", "scan", root.to_str().unwrap(), "--json"]);
 
@@ -91,8 +157,12 @@ fn jobs_next_returns_oldest_pending_job() {
     let init = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
     assert!(init.status.success());
 
-    fs::write(root.join("sources/inbox/first.md"), "# First\n").unwrap();
-    fs::write(root.join("sources/inbox/second.md"), "# Second\n").unwrap();
+    fs::write(root.join(".agent-wiki/sources/inbox/first.md"), "# First\n").unwrap();
+    fs::write(
+        root.join(".agent-wiki/sources/inbox/second.md"),
+        "# Second\n",
+    )
+    .unwrap();
 
     let scan = run_cli(&["sources", "scan", root.to_str().unwrap(), "--json"]);
     assert!(scan.status.success());
@@ -107,7 +177,7 @@ fn jobs_next_returns_oldest_pending_job() {
     assert_eq!(
         json["data"]["job"]["payload"]["path"].as_str(),
         Some(
-            root.join("sources/inbox/first.md")
+            root.join(".agent-wiki/sources/inbox/first.md")
                 .to_string_lossy()
                 .as_ref()
         )
@@ -122,7 +192,7 @@ fn jobs_next_returns_true_oldest_job_across_mixed_created_at_formats() {
     let init = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
     assert!(init.status.success());
 
-    let db_path = root.join("state/jobs.db");
+    let db_path = root.join(".agent-wiki/state/jobs.db");
     {
         let conn = Connection::open(&db_path).unwrap();
         conn.execute_batch(
@@ -235,7 +305,7 @@ fn sources_scan_requeues_after_a_b_a_content_cycle() {
     let init = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
     assert!(init.status.success());
 
-    let article = root.join("sources/inbox/article.md");
+    let article = root.join(".agent-wiki/sources/inbox/article.md");
     fs::write(&article, "# First\n").unwrap();
 
     let first_scan = run_cli(&["sources", "scan", root.to_str().unwrap(), "--json"]);
@@ -275,11 +345,15 @@ fn workspace_status_and_jobs_next_do_not_mutate_database_bytes() {
     let init = run_cli(&["workspace", "init", root.to_str().unwrap(), "--json"]);
     assert!(init.status.success());
 
-    fs::write(root.join("sources/inbox/article.md"), "# Hello\n").unwrap();
+    fs::write(
+        root.join(".agent-wiki/sources/inbox/article.md"),
+        "# Hello\n",
+    )
+    .unwrap();
     let scan = run_cli(&["sources", "scan", root.to_str().unwrap(), "--json"]);
     assert!(scan.status.success());
 
-    let db_path = root.join("state/jobs.db");
+    let db_path = root.join(".agent-wiki/state/jobs.db");
     let before = fs::read(&db_path).unwrap();
 
     let status = run_cli(&["workspace", "status", root.to_str().unwrap(), "--json"]);

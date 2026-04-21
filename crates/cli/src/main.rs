@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use agent_wiki_core::{
     db::{Database, WorkspaceCounts},
-    jobs, sources,
+    jobs, sources, sync,
 };
 use anyhow::{Result, ensure};
 use clap::{Parser, Subcommand, error::ErrorKind};
@@ -31,6 +31,10 @@ enum Commands {
     Jobs {
         #[command(subcommand)]
         command: JobsCommands,
+    },
+    Sync {
+        #[command(subcommand)]
+        command: SyncCommands,
     },
 }
 
@@ -60,6 +64,15 @@ enum SourcesCommands {
 #[derive(Debug, Subcommand)]
 enum JobsCommands {
     Next {
+        path: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum SyncCommands {
+    Status {
         path: PathBuf,
         #[arg(long)]
         json: bool,
@@ -121,6 +134,12 @@ fn run(cli: Cli, request_id: &str) -> Result<()> {
                 jobs_next(request_id, &path)?
             }
         },
+        Commands::Sync { command } => match command {
+            SyncCommands::Status { path, json } => {
+                let _ = json;
+                sync_status(request_id, &path)?
+            }
+        },
     };
 
     println!("{}", serde_json::to_string(&envelope)?);
@@ -173,7 +192,7 @@ fn sources_scan(request_id: &str, root: impl AsRef<Path>) -> Result<Value> {
     let paths = WorkspacePaths::new(root);
     ensure!(
         paths.sources_inbox.is_dir(),
-        "workspace is not initialized: missing sources/inbox"
+        "workspace is not initialized: missing .agent-wiki/sources/inbox"
     );
     fs::create_dir_all(&paths.state_root)?;
     let mut db = Database::open(database_path(&paths))?;
@@ -207,6 +226,28 @@ fn jobs_next(request_id: &str, root: impl AsRef<Path>) -> Result<Value> {
         json!({
             "workspace": workspace_descriptor(&paths),
             "job": job.map(job_descriptor),
+        }),
+    ))
+}
+
+fn sync_status(request_id: &str, root: impl AsRef<Path>) -> Result<Value> {
+    let paths = WorkspacePaths::new(&root);
+    let status = sync::sync_status(root)?;
+
+    Ok(success_envelope(
+        request_id,
+        json!({
+            "workspace": {
+                "root": paths.root,
+            },
+            "sync": {
+                "needs_sync": status.needs_sync,
+                "reason": status.reason,
+                "checkpoint_exists": status.checkpoint_exists,
+                "checkpoint_path": status.checkpoint_path,
+                "changed_files": status.changed_files,
+                "instructions": status.instructions,
+            }
         }),
     ))
 }
