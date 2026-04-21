@@ -1,47 +1,47 @@
 # agent-wiki
 
-`agent-wiki` is a local-first wiki runtime for agents.
+Agent Wiki is a local-first working consolidation system for agents that turns
+real work experience into an inspectable source of truth for higher-quality
+answers.
 
-The project is inspired by:
+- Build a local markdown source of truth for agents.
+- Sync real project work through an explicit, inspectable checkpoint workflow.
+- Keep knowledge on disk instead of hiding it inside a hosted memory service.
+- Use CLI for local control and MCP as the agent-native adapter direction.
+- Evaluate answer quality against prompt-only, RAG, wiki reference, and hybrid
+  approaches before publishing benchmark claims.
 
-- Andrej Karpathy's "llm-wiki" idea: keep the knowledge base as plain markdown,
-  let the agent maintain it, and make the structure explicit.
-- GUI-first projects such as `llm_wiki`: make the wiki easier to browse,
-  search, and maintain.
+## What Agent Wiki Is
 
-The main difference is the runtime model:
+`agent-wiki` gives agents a durable local knowledge workspace instead of a
+one-off prompt context. It keeps a markdown wiki on disk, tracks source files,
+creates ingest jobs, and exposes a stable local interface that agents and humans
+can both operate.
 
-- `agent-wiki` is built around an agent-agnostic local runtime. Codex, Claude
-  Code, and other agent clients should use thin skills, adapters, or MCP tools
-  over the same CLI contract.
-- the source of truth stays on disk as normal files
-- the core runtime is local Rust, not an app that requires separate API-key
-  setup
-- the CLI is the canonical surface, and the MCP adapter is a thin wrapper over
-  that CLI
+An agent wiki is not just chat memory, a static notes folder, or developer-only
+documentation. It is a project-level source of truth for decisions, lessons,
+source material, tradeoffs, and domain context that future agents can inspect.
 
-## What It Is
+Example uses:
 
-`agent-wiki` keeps a markdown wiki on disk, tracks source files, creates ingest
-jobs, and exposes a stable local interface so an agent can:
+- research notes, source summaries, findings, and open questions
+- marketing positioning, customer language, and campaign decisions
+- product rationale, roadmap tradeoffs, and specs
+- operations runbooks, incident notes, and recurring procedures
+- software architecture notes, debugging lessons, and codebase constraints
 
-- initialize a workspace
-- scan new source files
-- inspect pending jobs
-- validate wiki patch requests against a Rust-owned boundary
-
-The goal is to give agents a durable local knowledge workspace instead of a
-one-off prompt context.
-
-## How To Use
-
-### 1. Initialize a workspace
+## Quickstart
 
 ```bash
 cargo run -p agent-wiki-cli -- workspace init /tmp/agent-wiki-demo --json
+printf '# Hello\n' > /tmp/agent-wiki-demo/.agent-wiki/sources/inbox/hello.md
+cargo run -p agent-wiki-cli -- sources scan /tmp/agent-wiki-demo --json
+cargo run -p agent-wiki-cli -- jobs next /tmp/agent-wiki-demo --json
+cargo run -p agent-wiki-cli -- sync status /tmp/agent-wiki-demo --json
+cargo run -p agent-wiki-cli -- sync checkpoint /tmp/agent-wiki-demo --json
 ```
 
-This creates a local workspace with:
+`workspace init` creates:
 
 - `AGENTS.md`
 - `CLAUDE.md`
@@ -52,70 +52,71 @@ This creates a local workspace with:
 - `.agent-wiki/state`
 - `.agent-wiki/config`
 
-The root `AGENTS.md` and `CLAUDE.md` files contain the collaboration reminder:
-before ending substantial work, the user or agent should actively invoke
-`agent-wiki sync status` and consolidate durable session facts into
-`.agent-wiki/wiki` when sync is required.
+## How It Works
 
-### 2. Add source material
+The current workflow is an active sync loop:
 
-```bash
-printf '# Hello\n' > /tmp/agent-wiki-demo/.agent-wiki/sources/inbox/hello.md
-```
+1. Initialize a project workspace under `.agent-wiki/`.
+2. Add source material to `.agent-wiki/sources/inbox`.
+3. Run `sources scan` to fingerprint source files and create ingest jobs.
+4. Run `jobs next` to inspect the next pending job.
+5. Run `sync status` before ending substantial work.
+6. If sync is needed, consolidate durable facts into `.agent-wiki/wiki`.
+7. Run `sync checkpoint` after consolidation so the next status check compares
+   against the new source-of-truth state.
 
-### 3. Scan sources and enqueue work
+In this phase, seamless sync means an explicit, callable workflow that a user,
+agent, script, or future supervisor can invoke. Full semantic capture and
+automatic wiki writing are future work.
 
-```bash
-cargo run -p agent-wiki-cli -- sources scan /tmp/agent-wiki-demo --json
-```
+## Why MCP Plus CLI
 
-This scans the inbox, fingerprints sources, and creates ingest jobs in the
-local SQLite state.
+Agent Wiki uses a Rust-first local runtime with a canonical CLI. The CLI is the
+contract for humans, scripts, tests, and agent adapters. The MCP adapter should
+stay thin: it wraps the same CLI behavior as structured tools instead of
+duplicating workspace or sync logic.
 
-### 4. Inspect the next pending job
+This makes Agent Wiki an AI-native knowledge workspace without giving up local
+control:
 
-```bash
-cargo run -p agent-wiki-cli -- jobs next /tmp/agent-wiki-demo --json
-```
+- humans can run the same commands directly
+- agents can use MCP or small client-specific skills
+- automation can script setup, source scans, jobs, and sync checks
+- workspace state remains inspectable local files
 
-### 5. Check whether the wiki needs sync
+See [docs/universal-agent-wiki-skill.md](docs/universal-agent-wiki-skill.md)
+for the client-neutral skill contract.
 
-```bash
-cargo run -p agent-wiki-cli -- sync status /tmp/agent-wiki-demo --json
-cargo run -p agent-wiki-cli -- sync checkpoint /tmp/agent-wiki-demo --json
-```
+## Evaluation And RAG Comparison
 
-This read-only command compares project files with
-`.agent-wiki/state/sync-checkpoint.json` and reports whether the user or agent
-should inspect project changes and update durable wiki notes. In this phase,
-"seamless sync" means an explicit, callable checkpoint workflow that fits agent
-sessions and local automation. After the wiki has been consolidated,
-`sync checkpoint` records the new file snapshot. Full semantic
-capture/consolidation is still future work.
+Agent Wiki is designed to be evaluated against prompt-only context, RAG over raw
+source documents, wiki reference workflows, and hybrid approaches.
 
-### 6. Run the daemon refresh loop
+The evaluation plan tracks:
 
-One-shot refresh:
+- accuracy score
+- required-fact recall
+- stale-answer rate
+- hallucinated-detail rate
+- source correctness
+- first-answer and repeated-answer latency
+- context size
 
-```bash
-cd /tmp/agent-wiki-demo
-cargo run -p agent-wiki-daemon -- --once
-```
-
-The repo also contains a live watch-loop path that refreshes after source
-changes.
+Benchmark results are not published yet. The benchmark section should stay empty
+until reviewed evaluation runs exist. See [docs/evaluation.md](docs/evaluation.md).
 
 ## Current Implemented Slice
 
 - `crates/workspace-format`
   - workspace initialization
-  - path layout
+  - hidden `.agent-wiki` path layout
+  - root `AGENTS.md` and `CLAUDE.md` collaboration reminders
 - `crates/core`
   - protocol types
   - SQLite state bootstrap
   - source scanning
   - job retrieval
-  - sync checkpoint status
+  - sync status and checkpoint snapshots
   - wiki patch validation boundary
 - `crates/cli`
   - `workspace init`
@@ -128,8 +129,8 @@ changes.
   - `--once` refresh
   - watch-loop refresh behavior
 - `packages/mcp-adapter`
-  - thin command builders for the currently supported CLI surface, including
-    sync status and checkpoint
+  - command builders for the current CLI surface
+  - protocol-envelope parsing
 
 ## Current Limits
 
@@ -139,58 +140,38 @@ What exists now:
 
 - local workspace bootstrap
 - CLI-based source scan/job flow
-- read-only sync checkpoint status
+- read-only sync status
 - explicit sync checkpoint creation
 - daemon refresh loop
 - Rust-owned patch authorization boundary
 - MCP adapter helpers for the implemented CLI commands
-- an agent-agnostic runtime contract that agent-specific skills and adapters
-  can wrap
+- an agent-agnostic runtime contract that agent-specific skills and adapters can
+  wrap
+- evaluation schemas and a fixture validator for future benchmark runs
 
 What is not finished:
 
 - full semantic sync capture/consolidation
-- universal skill packaging for non-Codex/non-Claude agent clients
-- full `wiki` CLI command surface
-- multi-project supervisor commands
-- full adapter/runtime parity for every planned operation
+- automatic wiki writing
+- broad `wiki` CLI command surface
+- full adapter/runtime parity for future operations
+- packaged universal skill installs for non-Codex/non-Claude clients
+- reviewed benchmark results
 - polished contributor/deployment workflow
 
 ## Development
-
-### Quickstart
 
 ```bash
 cargo test
 pnpm install
 pnpm --filter @agent-wiki/mcp-adapter build
+pnpm validate:evaluation
 ```
 
-### Smoke check
+## Documentation
 
-```bash
-cargo run -p agent-wiki-cli -- workspace init /tmp/agent-wiki-demo --json
-printf '# Hello\n' > /tmp/agent-wiki-demo/.agent-wiki/sources/inbox/hello.md
-cargo run -p agent-wiki-cli -- sources scan /tmp/agent-wiki-demo --json
-cargo run -p agent-wiki-cli -- jobs next /tmp/agent-wiki-demo --json
-cargo run -p agent-wiki-cli -- sync status /tmp/agent-wiki-demo --json
-cargo run -p agent-wiki-cli -- sync checkpoint /tmp/agent-wiki-demo --json
-pnpm --filter @agent-wiki/mcp-adapter test
-```
-
-This smoke flow validates the currently implemented Rust CLI runtime and then
-runs the adapter package tests.
-
-The adapter test is narrower than full end-to-end runtime parity: it validates
-command construction and protocol-envelope parsing for the currently supported
-CLI surface.
-
-## Architecture
-
-See:
-
-- [docs/architecture.md](docs/architecture.md)
-- [docs/evaluation.md](docs/evaluation.md)
-- [docs/supervisor.md](docs/supervisor.md)
-- [docs/universal-agent-wiki-skill.md](docs/universal-agent-wiki-skill.md)
-- [docs/superpowers/specs/2026-04-18-agent-wiki-design.md](docs/superpowers/specs/2026-04-18-agent-wiki-design.md)
+- [Architecture](docs/architecture.md)
+- [Universal agent skill contract](docs/universal-agent-wiki-skill.md)
+- [Evaluation plan](docs/evaluation.md)
+- [Supervisor direction](docs/supervisor.md)
+- [Original design spec](docs/superpowers/specs/2026-04-18-agent-wiki-design.md)
